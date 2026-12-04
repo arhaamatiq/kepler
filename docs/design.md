@@ -93,8 +93,9 @@ visibility code, parallelised across targets and reduced to compact form as
 windows are found. Generation costs about 0.1 CPU-seconds per satellite-target
 pair for a 12-hour horizon, nearly all of it inside per-second calls into
 Orekit, which bounds how large and how loaded the big tiers can be: a
-1,000-satellite instance as contended as tier S would take weeks to generate.
-L and XL therefore measure latency at fleet scale, not value under contention.
+1,000-satellite instance as contended as tier S would take about a CPU-month
+to generate. L and XL therefore measure latency at fleet scale, not value
+under contention.
 
 *Alternative:* vectorise the visibility test with NumPy. Rejected: the
 attitude-limit test would have to be reimplemented outside Orekit, which is the
@@ -103,8 +104,14 @@ custom orbital geometry this project avoids.
 ## Disruptions
 
 A disruption arrives at a time `t`. Observations that have started are frozen.
-The two event types implemented first are satellite outages and urgent
-requests, since those need no data the benchmark lacks.
+Four event types exist; the benchmark results use the first two.
+
+| Event | Effect |
+| --- | --- |
+| Outage | satellites unavailable for an interval; their observations in it are lost |
+| Urgent request | a hidden task is revealed and should be observed as soon as possible |
+| Cloud reveal | windows become known to be clouded, a forecast lead ahead of each pass; the mask is EOS-Bench's own, which upstream applies only after planning |
+| Degradation | a satellite's per-orbit power and storage budgets shrink from its current orbit on; the least valuable observations of an over-budget orbit are shed |
 
 Urgent requests are drawn from a pool of tasks hidden from routine planning, so
 their visibility windows are real ones. Their value decays with the delay to
@@ -112,8 +119,15 @@ observation; without the decay, a plan that serves an urgent request eleven
 hours late scores the same as one that serves it on the next pass, and no
 objective-driven method would have a reason to prefer the first.
 
-Outages and frozen observations are not part of EOS-Bench's constraint model.
-They are enforced by `Plan` and checked separately in `dynamic.violations`.
+None of these rules is part of EOS-Bench's constraint model. They are enforced
+by `Plan` and checked separately in `dynamic.violations`, alongside the replay
+through the benchmark's model.
+
+Urgent requests can also be replayed from NASA FIRMS fire detections
+(`kepler/data/firms.py`): fires first seen inside the scenario's horizon become
+targets, revealed at their detection time, with windows from the same Orekit
+code. This applies to generated scenarios only, because the released dataset's
+windows come from an unknown orbit epoch.
 
 ## Repair
 
@@ -131,6 +145,14 @@ terminates and never trades stability for nothing. When the blocker is an
 orbit budget, not a neighbour in time, the candidates for eviction are the
 least valuable observations charged to that orbit.
 
+The repair records which task displaced which. Together with the event that
+started it, that is enough to state a reason for every assignment that changed.
+
+The four parameters (evictions per move, chain depth, start times tried per
+window, orbit-swap candidates) were swept on development disruptions. Every
+setting from half to double the defaults lands within 0.04% of the same
+objective, so the defaults were kept and nothing was tuned.
+
 *Alternatives:* re-solve everything not frozen (a time-capped MIP, kept as a
 baseline), or restart ALNS from the current plan (the main baseline). Both
 treat the whole remaining horizon as open, which costs time in proportion to
@@ -147,3 +169,19 @@ A comparison is only as good as its baseline, so:
 - its parameters are tuned on the development split by its own objective at a
   fixed time budget, independent of the repair solver;
 - the benchmark's own solvers are also run unmodified and reported.
+
+## Testing
+
+- **Equivalence with the benchmark.** Fast feasibility rules against
+  EOS-Bench's, on its own scenario, thousands of random placements.
+- **Invariants.** Every replanner, on random small worlds and every event
+  type: no dynamic-rule violations, a clean replay through the benchmark's
+  model, an objective equal to the sum of its parts.
+- **An exact referee.** On small worlds the MIP with a one-second start grid is
+  exact and proves optimality. No other method may beat it, which checks the
+  feasibility logic of all of them and the MIP's formulation at once.
+- **Regression gate.** CI replays fixed disruptions and fails a change that
+  loses more than 5% of objective or does more than 5% extra work. Work is
+  counted in feasibility probes, the operation replan time is made of, because
+  the count is exact while wall time on a busy machine varied by 45% between
+  identical runs. Wall time is still checked against a 2x bound.
