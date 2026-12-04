@@ -155,6 +155,47 @@ Repair p95 is 1.3 ms per event.
 The D-NSS-style line lies under the repair's: both leave almost everything
 in place, and differ in value and in how soon urgent requests are served.
 
+### Why 100 satellites replan faster than 20
+
+The reported p95 is 48.7 ms on tier S and 10.9 ms on tier M. Two things are
+mixed in that gap. `kepler.bench.repair_work` separates them: it replays the
+same 567 disruptions (the objectives reproduce exactly), counts the work each
+repair does, and times each repair seven times within one run, keeping the
+fastest. Rows are in `results/heldout/repair_work.jsonl`.
+
+| | Tier S, 20 satellites | Tier M, 100 satellites |
+| --- | --- | --- |
+| Disruptions | 486 | 81 |
+| Feasibility probes per repair, median / p95 | 186 / 3,888 | 71 / 1,366 |
+| Eviction sets tried, median / p95 | 94 / 1,709 | 8 / 663 |
+| Repairs that had to evict something | 74% | 46% |
+| Pending tasks placed | 81% | 98% |
+| CPU time per probe | 5.5 µs | 5.4 µs |
+| Replan time in one run, fastest of 7, median / p95 | 1.2 / 21.8 ms | 0.6 / 9.2 ms |
+| Replan time as reported, one timing each, hours apart | 2.2 / 48.7 ms | 1.0 / 10.9 ms |
+
+1. **The repairs do less work on tier M, because its plans have room.**
+   Replan time is linear in feasibility probes with the same slope on both
+   tiers (4.7 µs a probe, R² 0.96), so fleet size in itself costs nothing: a
+   probe is a binary search in one satellite's timeline. What differs is how
+   often a displaced task finds a free slot. On tier M a task has 20 passes to
+   choose from (6 on tier S), 24% of the orbits in use are full (53% on S),
+   and on the 12-hour instance only 11 observable tasks are waiting for a slot
+   (71 on a tier S instance of 1,000 targets). A pending task costs a median of
+   2 probes there and 23 on tier S. The difference is entirely in outages: p95
+   probes after an outage are 5,138 on S and 1,349 on M, while urgent requests
+   cost about the same on both (1,126 and 1,317).
+2. **The two reported numbers were not taken under the same load.** Tier S
+   ran while a six-process scenario generation was using the machine, tier M
+   after it had finished, and each reported time is a single run. Timed in one
+   run under the same conditions, the p95 gap is 2.4x (21.8 against 9.2 ms),
+   in line with the 2.8x gap in work. The reported 4.5x includes the load.
+
+The single-timing figures stay in the tables above. They overstate the
+repair's p95 on tier S by about a factor of two, and the ALNS times they are
+compared with were taken in the same process seconds later, under the same
+load.
+
 ### Not measured
 
 Tiers L and XL (500 and 1,000 satellites) are defined in the manifest but
