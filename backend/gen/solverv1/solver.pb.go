@@ -386,13 +386,17 @@ type Snapshot struct {
 	Version  int64                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	NowS     int32                  `protobuf:"varint,3,opt,name=now_s,json=nowS,proto3" json:"now_s,omitempty"`
 	// The plan as three parallel arrays.
-	Tasks         []int32         `protobuf:"varint,4,rep,packed,name=tasks,proto3" json:"tasks,omitempty"`
-	Windows       []int32         `protobuf:"varint,5,rep,packed,name=windows,proto3" json:"windows,omitempty"`
-	Starts        []int32         `protobuf:"varint,6,rep,packed,name=starts,proto3" json:"starts,omitempty"`
-	Outages       []*OutageSpan   `protobuf:"bytes,7,rep,name=outages,proto3" json:"outages,omitempty"`
-	Arrivals      map[int32]int32 `protobuf:"bytes,8,rep,name=arrivals,proto3" json:"arrivals,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // revealed urgent task -> arrival time
-	Clouded       []int32         `protobuf:"varint,9,rep,packed,name=clouded,proto3" json:"clouded,omitempty"`
-	Derated       []*Derating     `protobuf:"bytes,10,rep,name=derated,proto3" json:"derated,omitempty"`
+	Tasks    []int32         `protobuf:"varint,4,rep,packed,name=tasks,proto3" json:"tasks,omitempty"`
+	Windows  []int32         `protobuf:"varint,5,rep,packed,name=windows,proto3" json:"windows,omitempty"`
+	Starts   []int32         `protobuf:"varint,6,rep,packed,name=starts,proto3" json:"starts,omitempty"`
+	Outages  []*OutageSpan   `protobuf:"bytes,7,rep,name=outages,proto3" json:"outages,omitempty"`
+	Arrivals map[int32]int32 `protobuf:"bytes,8,rep,name=arrivals,proto3" json:"arrivals,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // revealed urgent task -> arrival time
+	Clouded  []int32         `protobuf:"varint,9,rep,packed,name=clouded,proto3" json:"clouded,omitempty"`
+	Derated  []*Derating     `protobuf:"bytes,10,rep,name=derated,proto3" json:"derated,omitempty"`
+	// Derived from the plan by the solver so readers need no window table:
+	// the satellite and end time of each assignment. Ignored on input.
+	Satellites    []int32 `protobuf:"varint,11,rep,packed,name=satellites,proto3" json:"satellites,omitempty"`
+	Ends          []int32 `protobuf:"varint,12,rep,packed,name=ends,proto3" json:"ends,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -493,6 +497,20 @@ func (x *Snapshot) GetClouded() []int32 {
 func (x *Snapshot) GetDerated() []*Derating {
 	if x != nil {
 		return x.Derated
+	}
+	return nil
+}
+
+func (x *Snapshot) GetSatellites() []int32 {
+	if x != nil {
+		return x.Satellites
+	}
+	return nil
+}
+
+func (x *Snapshot) GetEnds() []int32 {
+	if x != nil {
+		return x.Ends
 	}
 	return nil
 }
@@ -1422,7 +1440,7 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"duration_s\x18\x05 \x01(\x05R\tdurationS\x12\x1f\n" +
 	"\vurgent_pool\x18\x06 \x01(\bR\n" +
 	"urgentPool\x12\x18\n" +
-	"\awindows\x18\a \x01(\x05R\awindows\"\xa8\x03\n" +
+	"\awindows\x18\a \x01(\x05R\awindows\"\xdc\x03\n" +
 	"\bSnapshot\x12\x1a\n" +
 	"\bscenario\x18\x01 \x01(\tR\bscenario\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x12\x13\n" +
@@ -1434,7 +1452,11 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"\barrivals\x18\b \x03(\v2(.kepler.solver.v1.Snapshot.ArrivalsEntryR\barrivals\x12\x18\n" +
 	"\aclouded\x18\t \x03(\x05R\aclouded\x124\n" +
 	"\aderated\x18\n" +
-	" \x03(\v2\x1a.kepler.solver.v1.DeratingR\aderated\x1a;\n" +
+	" \x03(\v2\x1a.kepler.solver.v1.DeratingR\aderated\x12\x1e\n" +
+	"\n" +
+	"satellites\x18\v \x03(\x05R\n" +
+	"satellites\x12\x12\n" +
+	"\x04ends\x18\f \x03(\x05R\x04ends\x1a;\n" +
 	"\rArrivalsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"Z\n" +

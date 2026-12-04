@@ -70,6 +70,10 @@ message Snapshot {
   map<int32, int32> arrivals = 8;  // revealed urgent task -> arrival time
   repeated int32 clouded = 9;
   repeated Derating derated = 10;
+  // Derived from the plan by the solver so readers need no window table:
+  // the satellite and end time of each assignment. Ignored on input.
+  repeated int32 satellites = 11;
+  repeated int32 ends = 12;
 }
 
 message OutageSpan {

@@ -71,7 +71,7 @@ class Task(_message.Message):
     def __init__(self, id: _Optional[str] = ..., latitude: _Optional[float] = ..., longitude: _Optional[float] = ..., priority: _Optional[float] = ..., duration_s: _Optional[int] = ..., urgent_pool: _Optional[bool] = ..., windows: _Optional[int] = ...) -> None: ...
 
 class Snapshot(_message.Message):
-    __slots__ = ("scenario", "version", "now_s", "tasks", "windows", "starts", "outages", "arrivals", "clouded", "derated")
+    __slots__ = ("scenario", "version", "now_s", "tasks", "windows", "starts", "outages", "arrivals", "clouded", "derated", "satellites", "ends")
     class ArrivalsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -89,6 +89,8 @@ class Snapshot(_message.Message):
     ARRIVALS_FIELD_NUMBER: _ClassVar[int]
     CLOUDED_FIELD_NUMBER: _ClassVar[int]
     DERATED_FIELD_NUMBER: _ClassVar[int]
+    SATELLITES_FIELD_NUMBER: _ClassVar[int]
+    ENDS_FIELD_NUMBER: _ClassVar[int]
     scenario: str
     version: int
     now_s: int
@@ -99,7 +101,9 @@ class Snapshot(_message.Message):
     arrivals: _containers.ScalarMap[int, int]
     clouded: _containers.RepeatedScalarFieldContainer[int]
     derated: _containers.RepeatedCompositeFieldContainer[Derating]
-    def __init__(self, scenario: _Optional[str] = ..., version: _Optional[int] = ..., now_s: _Optional[int] = ..., tasks: _Optional[_Iterable[int]] = ..., windows: _Optional[_Iterable[int]] = ..., starts: _Optional[_Iterable[int]] = ..., outages: _Optional[_Iterable[_Union[OutageSpan, _Mapping]]] = ..., arrivals: _Optional[_Mapping[int, int]] = ..., clouded: _Optional[_Iterable[int]] = ..., derated: _Optional[_Iterable[_Union[Derating, _Mapping]]] = ...) -> None: ...
+    satellites: _containers.RepeatedScalarFieldContainer[int]
+    ends: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, scenario: _Optional[str] = ..., version: _Optional[int] = ..., now_s: _Optional[int] = ..., tasks: _Optional[_Iterable[int]] = ..., windows: _Optional[_Iterable[int]] = ..., starts: _Optional[_Iterable[int]] = ..., outages: _Optional[_Iterable[_Union[OutageSpan, _Mapping]]] = ..., arrivals: _Optional[_Mapping[int, int]] = ..., clouded: _Optional[_Iterable[int]] = ..., derated: _Optional[_Iterable[_Union[Derating, _Mapping]]] = ..., satellites: _Optional[_Iterable[int]] = ..., ends: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class OutageSpan(_message.Message):
     __slots__ = ("satellite", "from_s", "until_s")

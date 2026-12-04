@@ -57,7 +57,10 @@ def snapshot_from_pb(msg: pb.Snapshot) -> service.Snapshot:
 
 
 def snapshot_to_pb(snap: service.Snapshot) -> pb.Snapshot:
+    h = service.scenario(snap.scenario)[0].hot
     return pb.Snapshot(
+        satellites=[h.wsat[w] for w in snap.windows],
+        ends=[s + h.dur[t] for t, s in zip(snap.tasks, snap.starts)],
         scenario=snap.scenario,
         version=snap.version,
         now_s=snap.now,

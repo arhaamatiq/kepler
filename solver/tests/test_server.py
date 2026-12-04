@@ -40,6 +40,7 @@ def test_replan_round_trip_commits_to_the_next_version(stub):
     reply = stub.Replan(pb.ReplanRequest(snapshot=start, event=event, validate=True))
 
     assert reply.base_version == start.version and reply.snapshot.version == start.version + 1
+    assert len(reply.snapshot.satellites) == len(reply.snapshot.ends) == len(reply.snapshot.tasks)
     assert not reply.violations
     assert reply.changes and all(c.reason for c in reply.changes)
     assert all(c.HasField("before") for c in reply.changes if c.kind != "scheduled")
