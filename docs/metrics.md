@@ -101,8 +101,12 @@ run. Both apply to every method alike.
 
 ## Held-out results
 
-Tier S, 18 held-out instances. Raw rows are in `results/heldout/`; the summary
-is reproduced with `python -m kepler.bench.summarise`.
+Raw rows are in `results/heldout/`; the summaries are reproduced with
+`python -m kepler.bench.summarise`.
+
+### Tier S
+
+Eighteen held-out instances from the released 20-satellite data.
 
 | Metric | Result | Target | Met |
 | --- | --- | --- | --- |
@@ -120,9 +124,42 @@ Rolling episodes (36, sixteen events each): the repair realises 4,548.6 against
 baseline, 4,011.6 for greedy repair and 3,484.6 with no replanning. Repair p95
 is 3.3 ms per event.
 
-Not yet measured on held-out data: tiers M, L and XL. On tier M's development
-instances the repair and ALNS reach the same value and the repair is 87x
-faster on disruptions where something has to move.
+### Tier M
+
+Three held-out instances cut from a generated 100-satellite, 2,000-target
+scenario (generator seed 2; the development instances come from seed 1), 81
+disruptions. A full MIP re-solve was not attempted at this size, so value
+kept against it is not reported here.
+
+| Metric | Result | Target | Met |
+| --- | --- | --- | --- |
+| Replan time, p95 (81 disruptions) | 10.9 ms (median 1.0 ms) | ≤ 250 ms | yes |
+| Faster than warm-started ALNS at equal value | p95 10.9 ms against 2,000 ms, which is ALNS's cap; ALNS never reached the value within it in 8 of 81 | rule below | yes |
+| Value against ALNS at its cap | 100.00%, worst case 99.94% | ≥ 99% | yes |
+| Plan stability | 99.6% mean, 98.1% at the 5th percentile; ALNS 87.0% | ≥ 90% | yes |
+| Constraint violations | 0 over 81 disruptions x 4 methods, and 9 rolling episodes | 0 | yes |
+| Urgent on first feasible pass | 100% single-shot, 99.1% over rolling episodes; median detection-to-observation 27 minutes on 100 satellites | ≥ 90% | yes |
+
+The scenario is lightly loaded, so in 44 of the 81 disruptions a direct
+insertion settles everything and the two methods tie. In the 37 where
+something has to move, ALNS takes 162x longer at the median to reach the
+repair's value (29x at the 5th percentile) and is never faster.
+
+Rolling episodes (9, sixteen events each): the repair realises 9,200.8
+against 9,201.1 for ALNS given one second per event, 9,177.4 for greedy
+repair, 8,996.1 for the D-NSS-style baseline and 8,030.1 with no replanning.
+Repair p95 is 1.3 ms per event.
+
+![Plan stability by severity, 100 satellites](img/stability_vs_severity_m.png)
+
+The D-NSS-style line lies under the repair's: both leave almost everything
+in place, and differ in value and in how soon urgent requests are served.
+
+### Not measured
+
+Tiers L and XL (500 and 1,000 satellites) are defined in the manifest but
+not generated: roughly 9 and 18 hours of Orekit time on the reference
+laptop for lightly loaded instances.
 
 ## Backend results
 

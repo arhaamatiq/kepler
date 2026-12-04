@@ -4,13 +4,17 @@
 set -euo pipefail
 
 context=${KUBE_CONTEXT:-kind-kepler}
-kubectl --context "$context" -n kepler port-forward svc/backend 18080:8080 >/dev/null 2>&1 &
+# Any free local port: a fixed one may already belong to something else, and
+# the test would then be talking to that.
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+kubectl --context "$context" -n kepler port-forward svc/backend "$port":8080 >/dev/null 2>&1 &
 forward=$!
 trap 'kill $forward 2>/dev/null || true' EXIT
 
-base=http://localhost:18080
+base=http://localhost:$port
 for _ in $(seq 1 60); do
-  curl -sf -o /dev/null "$base/readyz" && break
+  curl -sf -o /dev/null "$base/v1/scenarios" && break
+  kill -0 $forward 2>/dev/null || { echo "port-forward to the backend exited"; exit 1; }
   sleep 1
 done
 

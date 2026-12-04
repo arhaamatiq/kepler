@@ -23,10 +23,11 @@ after.
 
 ## Results
 
-Everything below is measured on held-out scenarios that played no part in
+The first six rows are measured on held-out scenarios that played no part in
 development: 18 instances cut from the last three days of EOS-Bench's released
 20-satellite data (500 to 1,000 targets, 6 to 12 hours), three seeded sets
-of disruptions each. Targets were fixed before the solver existed and are in
+of disruptions each. The last four are the running system under load and
+under faults. Targets were fixed before the solver existed and are in
 [docs/metrics.md](docs/metrics.md).
 
 | | Result | Target |
@@ -50,12 +51,13 @@ Two things the table does not flatter:
   two seconds or more it ends 0.06% *above* the repair on average, and it
   reaches the repair's value first in 1% of contested cases. What the repair
   buys is the same value 34 times sooner, with a plan that barely moves.
-- **Value differences vanish on large, lightly loaded fleets.** The released
-  dataset is only contended up to 20 satellites. On generated 100-satellite
-  development scenarios the repair and ALNS reach the same value, and the
-  comparison is about latency and stability alone. The held-out 100-satellite
-  run, and the 500- and 1,000-satellite scenarios, are defined in the manifest
-  but not yet reported.
+- **Value differences vanish on larger, lightly loaded fleets.** The released
+  dataset is only contended up to 20 satellites. On held-out 100-satellite
+  scenarios generated with the benchmark's own code, the repair and ALNS
+  reach the same value (100.00%), and the comparison is latency and stability
+  alone: 10.9 ms p95, 99.6% of untouched assignments kept against 87.0% for
+  ALNS, which takes 162x longer where something has to move. Scenarios for
+  500 and 1,000 satellites are defined but not generated.
 
 The crash figure comes from `backend/cmd/chaos`: the real backend and solver
 run as child processes against real Kafka and Postgres while a client streams
@@ -125,7 +127,9 @@ it reaches them only through [AgentGate](https://github.com/arhaamatiq/agentgate
 a policy gateway that checks every call. Its tools can read and can file
 proposals; they cannot change the plan. A proposal carries the solver's
 preview of what would move, and takes effect only when a person confirms it
-in the console, as an ordinary event through the same pipeline.
+in the console, as an ordinary event through the same pipeline. The assistant
+is built and tested without a model in the loop; its evaluation on the 244
+held-out requests in `evals/agent` has not been run yet.
 
 More in [docs/design.md](docs/design.md), including what was considered instead.
 

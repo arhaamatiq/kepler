@@ -127,7 +127,8 @@ def stability_vs_severity(rows: list[dict], path: Path, title: str) -> None:
         "untouched assignments left unchanged",
     )
     ends = []
-    for method, colour in (("repair", BLUE), ("alns_warm", ORANGE), ("dnss", AQUA)):
+    # The repair is drawn last so that it stays visible where lines coincide.
+    for method, colour in (("alns_warm", ORANGE), ("dnss", AQUA), ("repair", BLUE)):
         values = np.array([c[method]["stability"] if method in c else np.nan for c in cases])
         xs, means = [], []
         for b in range(len(centres)):
