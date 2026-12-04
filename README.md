@@ -45,7 +45,7 @@ under faults. Targets were fixed before the solver existed and are in
 
 ![Replan time and value kept](docs/img/time_vs_value_s.png)
 
-Two things the table does not flatter:
+Three things the table does not flatter:
 
 - **Warm-started ALNS is a strong baseline once it is tuned and fixed.** Given
   two seconds or more it ends 0.06% *above* the repair on average, and it
@@ -56,8 +56,16 @@ Two things the table does not flatter:
   scenarios generated with the benchmark's own code, the repair and ALNS
   reach the same value (100.00%), and the comparison is latency and stability
   alone: 10.9 ms p95, 99.6% of untouched assignments kept against 87.0% for
-  ALNS, which takes 162x longer where something has to move. Scenarios for
-  500 and 1,000 satellites are defined but not generated.
+  ALNS, which takes at least 162x longer where something has to move.
+- **At 500 and 1,000 satellites the repair is fast and not needed.** One
+  held-out scenario each, 90 disruptions: p95 replan time is 1.3 and 1.8 ms,
+  the value is within 0.002% of a full re-solve's optimum in every case, and
+  3,220 saved schedules pass an independent constraint check with no
+  violations. But the plans are nearly empty. Plain greedy insertion ends
+  where the repair does in 85 and 89 of the 90, ALNS reaches the same value
+  3.0x and 4.4x later at the median and sooner in 10 and 5 cases, and the
+  p95 grows by half from 500 to 1,000 satellites. These tiers show that
+  latency holds at fleet scale, nothing more.
 
 The crash figure comes from `backend/cmd/chaos`: the real backend and solver
 run as child processes against real Kafka and Postgres while a client streams
