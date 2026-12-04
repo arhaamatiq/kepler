@@ -395,8 +395,9 @@ type Snapshot struct {
 	Derated  []*Derating     `protobuf:"bytes,10,rep,name=derated,proto3" json:"derated,omitempty"`
 	// Derived from the plan by the solver so readers need no window table:
 	// the satellite and end time of each assignment. Ignored on input.
-	Satellites    []int32 `protobuf:"varint,11,rep,packed,name=satellites,proto3" json:"satellites,omitempty"`
-	Ends          []int32 `protobuf:"varint,12,rep,packed,name=ends,proto3" json:"ends,omitempty"`
+	Satellites    []int32           `protobuf:"varint,11,rep,packed,name=satellites,proto3" json:"satellites,omitempty"`
+	Ends          []int32           `protobuf:"varint,12,rep,packed,name=ends,proto3" json:"ends,omitempty"`
+	Priorities    map[int32]float64 `protobuf:"bytes,13,rep,name=priorities,proto3" json:"priorities,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"` // operator overrides of task priority
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -511,6 +512,13 @@ func (x *Snapshot) GetSatellites() []int32 {
 func (x *Snapshot) GetEnds() []int32 {
 	if x != nil {
 		return x.Ends
+	}
+	return nil
+}
+
+func (x *Snapshot) GetPriorities() map[int32]float64 {
+	if x != nil {
+		return x.Priorities
 	}
 	return nil
 }
@@ -645,6 +653,7 @@ type Event struct {
 	//	*Event_Urgent
 	//	*Event_Cloud
 	//	*Event_Degradation
+	//	*Event_Priority
 	Kind          isEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -737,6 +746,15 @@ func (x *Event) GetDegradation() *Degradation {
 	return nil
 }
 
+func (x *Event) GetPriority() *PriorityChange {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_Priority); ok {
+			return x.Priority
+		}
+	}
+	return nil
+}
+
 type isEvent_Kind interface {
 	isEvent_Kind()
 }
@@ -757,6 +775,10 @@ type Event_Degradation struct {
 	Degradation *Degradation `protobuf:"bytes,6,opt,name=degradation,proto3,oneof"`
 }
 
+type Event_Priority struct {
+	Priority *PriorityChange `protobuf:"bytes,7,opt,name=priority,proto3,oneof"`
+}
+
 func (*Event_Outage) isEvent_Kind() {}
 
 func (*Event_Urgent) isEvent_Kind() {}
@@ -764,6 +786,8 @@ func (*Event_Urgent) isEvent_Kind() {}
 func (*Event_Cloud) isEvent_Kind() {}
 
 func (*Event_Degradation) isEvent_Kind() {}
+
+func (*Event_Priority) isEvent_Kind() {}
 
 type Outage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -957,6 +981,58 @@ func (x *Degradation) GetFactor() float64 {
 	return 0
 }
 
+type PriorityChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Task          string                 `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
+	Priority      float64                `protobuf:"fixed64,2,opt,name=priority,proto3" json:"priority,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PriorityChange) Reset() {
+	*x = PriorityChange{}
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PriorityChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PriorityChange) ProtoMessage() {}
+
+func (x *PriorityChange) ProtoReflect() protoreflect.Message {
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PriorityChange.ProtoReflect.Descriptor instead.
+func (*PriorityChange) Descriptor() ([]byte, []int) {
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PriorityChange) GetTask() string {
+	if x != nil {
+		return x.Task
+	}
+	return ""
+}
+
+func (x *PriorityChange) GetPriority() float64 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
+}
+
 type ReplanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Snapshot      *Snapshot              `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
@@ -968,7 +1044,7 @@ type ReplanRequest struct {
 
 func (x *ReplanRequest) Reset() {
 	*x = ReplanRequest{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[13]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1056,7 @@ func (x *ReplanRequest) String() string {
 func (*ReplanRequest) ProtoMessage() {}
 
 func (x *ReplanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[13]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1069,7 @@ func (x *ReplanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplanRequest.ProtoReflect.Descriptor instead.
 func (*ReplanRequest) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{13}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReplanRequest) GetSnapshot() *Snapshot {
@@ -1033,7 +1109,7 @@ type ReplanReply struct {
 
 func (x *ReplanReply) Reset() {
 	*x = ReplanReply{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[14]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1045,7 +1121,7 @@ func (x *ReplanReply) String() string {
 func (*ReplanReply) ProtoMessage() {}
 
 func (x *ReplanReply) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[14]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1058,7 +1134,7 @@ func (x *ReplanReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplanReply.ProtoReflect.Descriptor instead.
 func (*ReplanReply) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{14}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ReplanReply) GetSnapshot() *Snapshot {
@@ -1128,7 +1204,7 @@ type Slot struct {
 
 func (x *Slot) Reset() {
 	*x = Slot{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[15]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1140,7 +1216,7 @@ func (x *Slot) String() string {
 func (*Slot) ProtoMessage() {}
 
 func (x *Slot) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[15]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1153,7 +1229,7 @@ func (x *Slot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Slot.ProtoReflect.Descriptor instead.
 func (*Slot) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{15}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Slot) GetSatellite() string {
@@ -1190,7 +1266,7 @@ type Change struct {
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[16]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1278,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[16]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1291,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Change.ProtoReflect.Descriptor instead.
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{16}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Change) GetTask() string {
@@ -1262,7 +1338,7 @@ type FleetStateReply struct {
 
 func (x *FleetStateReply) Reset() {
 	*x = FleetStateReply{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[17]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1274,7 +1350,7 @@ func (x *FleetStateReply) String() string {
 func (*FleetStateReply) ProtoMessage() {}
 
 func (x *FleetStateReply) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[17]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1287,7 +1363,7 @@ func (x *FleetStateReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetStateReply.ProtoReflect.Descriptor instead.
 func (*FleetStateReply) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{17}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *FleetStateReply) GetSatellites() []*SatelliteState {
@@ -1314,7 +1390,7 @@ type SatelliteState struct {
 
 func (x *SatelliteState) Reset() {
 	*x = SatelliteState{}
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[18]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1326,7 +1402,7 @@ func (x *SatelliteState) String() string {
 func (*SatelliteState) ProtoMessage() {}
 
 func (x *SatelliteState) ProtoReflect() protoreflect.Message {
-	mi := &file_kepler_solver_v1_solver_proto_msgTypes[18]
+	mi := &file_kepler_solver_v1_solver_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1339,7 +1415,7 @@ func (x *SatelliteState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SatelliteState.ProtoReflect.Descriptor instead.
 func (*SatelliteState) Descriptor() ([]byte, []int) {
-	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{18}
+	return file_kepler_solver_v1_solver_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SatelliteState) GetSatellite() string {
@@ -1440,7 +1516,7 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"duration_s\x18\x05 \x01(\x05R\tdurationS\x12\x1f\n" +
 	"\vurgent_pool\x18\x06 \x01(\bR\n" +
 	"urgentPool\x12\x18\n" +
-	"\awindows\x18\a \x01(\x05R\awindows\"\xdc\x03\n" +
+	"\awindows\x18\a \x01(\x05R\awindows\"\xe7\x04\n" +
 	"\bSnapshot\x12\x1a\n" +
 	"\bscenario\x18\x01 \x01(\tR\bscenario\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x12\x13\n" +
@@ -1456,10 +1532,16 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"\n" +
 	"satellites\x18\v \x03(\x05R\n" +
 	"satellites\x12\x12\n" +
-	"\x04ends\x18\f \x03(\x05R\x04ends\x1a;\n" +
+	"\x04ends\x18\f \x03(\x05R\x04ends\x12J\n" +
+	"\n" +
+	"priorities\x18\r \x03(\v2*.kepler.solver.v1.Snapshot.PrioritiesEntryR\n" +
+	"priorities\x1a;\n" +
 	"\rArrivalsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"Z\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\x1a=\n" +
+	"\x0fPrioritiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"Z\n" +
 	"\n" +
 	"OutageSpan\x12\x1c\n" +
 	"\tsatellite\x18\x01 \x01(\x05R\tsatellite\x12\x15\n" +
@@ -1469,14 +1551,15 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"\tsatellite\x18\x01 \x01(\x05R\tsatellite\x12\x1f\n" +
 	"\vfirst_orbit\x18\x02 \x01(\x05R\n" +
 	"firstOrbit\x12\x16\n" +
-	"\x06factor\x18\x03 \x01(\x01R\x06factor\"\x9f\x02\n" +
+	"\x06factor\x18\x03 \x01(\x01R\x06factor\"\xdf\x02\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06time_s\x18\x02 \x01(\x05R\x05timeS\x122\n" +
 	"\x06outage\x18\x03 \x01(\v2\x18.kepler.solver.v1.OutageH\x00R\x06outage\x129\n" +
 	"\x06urgent\x18\x04 \x01(\v2\x1f.kepler.solver.v1.UrgentRequestH\x00R\x06urgent\x125\n" +
 	"\x05cloud\x18\x05 \x01(\v2\x1d.kepler.solver.v1.CloudRevealH\x00R\x05cloud\x12A\n" +
-	"\vdegradation\x18\x06 \x01(\v2\x1d.kepler.solver.v1.DegradationH\x00R\vdegradationB\x06\n" +
+	"\vdegradation\x18\x06 \x01(\v2\x1d.kepler.solver.v1.DegradationH\x00R\vdegradation\x12>\n" +
+	"\bpriority\x18\a \x01(\v2 .kepler.solver.v1.PriorityChangeH\x00R\bpriorityB\x06\n" +
 	"\x04kind\"A\n" +
 	"\x06Outage\x12\x1e\n" +
 	"\n" +
@@ -1489,7 +1572,10 @@ const file_kepler_solver_v1_solver_proto_rawDesc = "" +
 	"\awindows\x18\x01 \x03(\x05R\awindows\"C\n" +
 	"\vDegradation\x12\x1c\n" +
 	"\tsatellite\x18\x01 \x01(\tR\tsatellite\x12\x16\n" +
-	"\x06factor\x18\x02 \x01(\x01R\x06factor\"\x92\x01\n" +
+	"\x06factor\x18\x02 \x01(\x01R\x06factor\"@\n" +
+	"\x0ePriorityChange\x12\x12\n" +
+	"\x04task\x18\x01 \x01(\tR\x04task\x12\x1a\n" +
+	"\bpriority\x18\x02 \x01(\x01R\bpriority\"\x92\x01\n" +
 	"\rReplanRequest\x126\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x1a.kepler.solver.v1.SnapshotR\bsnapshot\x12-\n" +
 	"\x05event\x18\x02 \x01(\v2\x17.kepler.solver.v1.EventR\x05event\x12\x1a\n" +
@@ -1553,7 +1639,7 @@ func file_kepler_solver_v1_solver_proto_rawDescGZIP() []byte {
 	return file_kepler_solver_v1_solver_proto_rawDescData
 }
 
-var file_kepler_solver_v1_solver_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_kepler_solver_v1_solver_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_kepler_solver_v1_solver_proto_goTypes = []any{
 	(*DescribeRequest)(nil), // 0: kepler.solver.v1.DescribeRequest
 	(*InitialRequest)(nil),  // 1: kepler.solver.v1.InitialRequest
@@ -1568,44 +1654,48 @@ var file_kepler_solver_v1_solver_proto_goTypes = []any{
 	(*UrgentRequest)(nil),   // 10: kepler.solver.v1.UrgentRequest
 	(*CloudReveal)(nil),     // 11: kepler.solver.v1.CloudReveal
 	(*Degradation)(nil),     // 12: kepler.solver.v1.Degradation
-	(*ReplanRequest)(nil),   // 13: kepler.solver.v1.ReplanRequest
-	(*ReplanReply)(nil),     // 14: kepler.solver.v1.ReplanReply
-	(*Slot)(nil),            // 15: kepler.solver.v1.Slot
-	(*Change)(nil),          // 16: kepler.solver.v1.Change
-	(*FleetStateReply)(nil), // 17: kepler.solver.v1.FleetStateReply
-	(*SatelliteState)(nil),  // 18: kepler.solver.v1.SatelliteState
-	nil,                     // 19: kepler.solver.v1.Snapshot.ArrivalsEntry
+	(*PriorityChange)(nil),  // 13: kepler.solver.v1.PriorityChange
+	(*ReplanRequest)(nil),   // 14: kepler.solver.v1.ReplanRequest
+	(*ReplanReply)(nil),     // 15: kepler.solver.v1.ReplanReply
+	(*Slot)(nil),            // 16: kepler.solver.v1.Slot
+	(*Change)(nil),          // 17: kepler.solver.v1.Change
+	(*FleetStateReply)(nil), // 18: kepler.solver.v1.FleetStateReply
+	(*SatelliteState)(nil),  // 19: kepler.solver.v1.SatelliteState
+	nil,                     // 20: kepler.solver.v1.Snapshot.ArrivalsEntry
+	nil,                     // 21: kepler.solver.v1.Snapshot.PrioritiesEntry
 }
 var file_kepler_solver_v1_solver_proto_depIdxs = []int32{
 	3,  // 0: kepler.solver.v1.Scenario.satellites:type_name -> kepler.solver.v1.Satellite
 	4,  // 1: kepler.solver.v1.Scenario.tasks:type_name -> kepler.solver.v1.Task
 	6,  // 2: kepler.solver.v1.Snapshot.outages:type_name -> kepler.solver.v1.OutageSpan
-	19, // 3: kepler.solver.v1.Snapshot.arrivals:type_name -> kepler.solver.v1.Snapshot.ArrivalsEntry
+	20, // 3: kepler.solver.v1.Snapshot.arrivals:type_name -> kepler.solver.v1.Snapshot.ArrivalsEntry
 	7,  // 4: kepler.solver.v1.Snapshot.derated:type_name -> kepler.solver.v1.Derating
-	9,  // 5: kepler.solver.v1.Event.outage:type_name -> kepler.solver.v1.Outage
-	10, // 6: kepler.solver.v1.Event.urgent:type_name -> kepler.solver.v1.UrgentRequest
-	11, // 7: kepler.solver.v1.Event.cloud:type_name -> kepler.solver.v1.CloudReveal
-	12, // 8: kepler.solver.v1.Event.degradation:type_name -> kepler.solver.v1.Degradation
-	5,  // 9: kepler.solver.v1.ReplanRequest.snapshot:type_name -> kepler.solver.v1.Snapshot
-	8,  // 10: kepler.solver.v1.ReplanRequest.event:type_name -> kepler.solver.v1.Event
-	5,  // 11: kepler.solver.v1.ReplanReply.snapshot:type_name -> kepler.solver.v1.Snapshot
-	16, // 12: kepler.solver.v1.ReplanReply.changes:type_name -> kepler.solver.v1.Change
-	15, // 13: kepler.solver.v1.Change.before:type_name -> kepler.solver.v1.Slot
-	15, // 14: kepler.solver.v1.Change.after:type_name -> kepler.solver.v1.Slot
-	18, // 15: kepler.solver.v1.FleetStateReply.satellites:type_name -> kepler.solver.v1.SatelliteState
-	0,  // 16: kepler.solver.v1.Solver.Describe:input_type -> kepler.solver.v1.DescribeRequest
-	1,  // 17: kepler.solver.v1.Solver.Initial:input_type -> kepler.solver.v1.InitialRequest
-	13, // 18: kepler.solver.v1.Solver.Replan:input_type -> kepler.solver.v1.ReplanRequest
-	5,  // 19: kepler.solver.v1.Solver.FleetState:input_type -> kepler.solver.v1.Snapshot
-	2,  // 20: kepler.solver.v1.Solver.Describe:output_type -> kepler.solver.v1.Scenario
-	5,  // 21: kepler.solver.v1.Solver.Initial:output_type -> kepler.solver.v1.Snapshot
-	14, // 22: kepler.solver.v1.Solver.Replan:output_type -> kepler.solver.v1.ReplanReply
-	17, // 23: kepler.solver.v1.Solver.FleetState:output_type -> kepler.solver.v1.FleetStateReply
-	20, // [20:24] is the sub-list for method output_type
-	16, // [16:20] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	21, // 5: kepler.solver.v1.Snapshot.priorities:type_name -> kepler.solver.v1.Snapshot.PrioritiesEntry
+	9,  // 6: kepler.solver.v1.Event.outage:type_name -> kepler.solver.v1.Outage
+	10, // 7: kepler.solver.v1.Event.urgent:type_name -> kepler.solver.v1.UrgentRequest
+	11, // 8: kepler.solver.v1.Event.cloud:type_name -> kepler.solver.v1.CloudReveal
+	12, // 9: kepler.solver.v1.Event.degradation:type_name -> kepler.solver.v1.Degradation
+	13, // 10: kepler.solver.v1.Event.priority:type_name -> kepler.solver.v1.PriorityChange
+	5,  // 11: kepler.solver.v1.ReplanRequest.snapshot:type_name -> kepler.solver.v1.Snapshot
+	8,  // 12: kepler.solver.v1.ReplanRequest.event:type_name -> kepler.solver.v1.Event
+	5,  // 13: kepler.solver.v1.ReplanReply.snapshot:type_name -> kepler.solver.v1.Snapshot
+	17, // 14: kepler.solver.v1.ReplanReply.changes:type_name -> kepler.solver.v1.Change
+	16, // 15: kepler.solver.v1.Change.before:type_name -> kepler.solver.v1.Slot
+	16, // 16: kepler.solver.v1.Change.after:type_name -> kepler.solver.v1.Slot
+	19, // 17: kepler.solver.v1.FleetStateReply.satellites:type_name -> kepler.solver.v1.SatelliteState
+	0,  // 18: kepler.solver.v1.Solver.Describe:input_type -> kepler.solver.v1.DescribeRequest
+	1,  // 19: kepler.solver.v1.Solver.Initial:input_type -> kepler.solver.v1.InitialRequest
+	14, // 20: kepler.solver.v1.Solver.Replan:input_type -> kepler.solver.v1.ReplanRequest
+	5,  // 21: kepler.solver.v1.Solver.FleetState:input_type -> kepler.solver.v1.Snapshot
+	2,  // 22: kepler.solver.v1.Solver.Describe:output_type -> kepler.solver.v1.Scenario
+	5,  // 23: kepler.solver.v1.Solver.Initial:output_type -> kepler.solver.v1.Snapshot
+	15, // 24: kepler.solver.v1.Solver.Replan:output_type -> kepler.solver.v1.ReplanReply
+	18, // 25: kepler.solver.v1.Solver.FleetState:output_type -> kepler.solver.v1.FleetStateReply
+	22, // [22:26] is the sub-list for method output_type
+	18, // [18:22] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_kepler_solver_v1_solver_proto_init() }
@@ -1618,15 +1708,16 @@ func file_kepler_solver_v1_solver_proto_init() {
 		(*Event_Urgent)(nil),
 		(*Event_Cloud)(nil),
 		(*Event_Degradation)(nil),
+		(*Event_Priority)(nil),
 	}
-	file_kepler_solver_v1_solver_proto_msgTypes[18].OneofWrappers = []any{}
+	file_kepler_solver_v1_solver_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kepler_solver_v1_solver_proto_rawDesc), len(file_kepler_solver_v1_solver_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

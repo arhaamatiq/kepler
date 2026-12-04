@@ -27,7 +27,7 @@ def greedy_insert(plan: Plan, tasks: Iterable[int], not_before: int = 0) -> list
     Returns the tasks that were placed.
     """
     h = plan.problem.hot
-    order = sorted(tasks, key=lambda t: (-h.prio[t], h.ptr[t + 1] - h.ptr[t], t))
+    order = sorted(tasks, key=lambda t: (-plan.prio(t), h.ptr[t + 1] - h.ptr[t], t))
     placed = []
     for task in order:
         if plan.scheduled(task):

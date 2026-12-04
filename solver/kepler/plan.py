@@ -33,6 +33,7 @@ class Plan:
         self.arrival: dict[int, int] = {}  # urgent task -> time it was revealed
         self.clouded: set[int] = set()  # windows known to be under cloud
         self.derated: dict[int, tuple[int, float]] = {}  # satellite -> (first orbit, budget factor)
+        self.priority: dict[int, float] = {}  # operator overrides of task priority
         self.window: list[int] = [-1] * problem.n_tasks
         self.start: list[int] = [-1] * problem.n_tasks
         self.orbit_power: dict[tuple[int, int], float] = {}
@@ -48,12 +49,22 @@ class Plan:
 
     def gain(self, task: int, start: int) -> float:
         """Objective contribution of observing `task` at `start`."""
-        priority = self._h.prio[task]
+        priority = self.priority.get(task, self._h.prio[task])
         arrived = self.arrival.get(task)
         if arrived is None:
             return priority
         left = self.problem.horizon - arrived
         return priority * (1.0 - URGENT_DECAY * (start - arrived) / left) if left > 0 else priority
+
+    def prio(self, task: int) -> float:
+        return self.priority.get(task, self._h.prio[task])
+
+    def set_priority(self, task: int, priority: float) -> None:
+        """Override a task's priority, keeping the plan's value in step."""
+        held = self.gain(task, self.start[task]) if self.scheduled(task) else 0.0
+        self.priority[task] = priority
+        if self.scheduled(task):
+            self.value += self.gain(task, self.start[task]) - held
 
     def orbit_members(self, window: int) -> list[int]:
         """Tasks drawing on the same satellite-orbit resource budget as `window`."""
@@ -186,6 +197,7 @@ class Plan:
         other.outages = [x[:] for x in self.outages]
         other.arrival = dict(self.arrival)
         other.clouded, other.derated = set(self.clouded), dict(self.derated)
+        other.priority = dict(self.priority)
         other.window, other.start = self.window[:], self.start[:]
         other.orbit_power, other.orbit_data = dict(self.orbit_power), dict(self.orbit_data)
         other.value, other.count = self.value, self.count

@@ -53,6 +53,7 @@ def snapshot_from_pb(msg: pb.Snapshot) -> service.Snapshot:
         arrivals=dict(msg.arrivals),
         clouded=list(msg.clouded),
         derated=[(d.satellite, d.first_orbit, d.factor) for d in msg.derated],
+        priorities=dict(msg.priorities),
     )
 
 
@@ -71,6 +72,7 @@ def snapshot_to_pb(snap: service.Snapshot) -> pb.Snapshot:
         arrivals=snap.arrivals,
         clouded=snap.clouded,
         derated=[pb.Derating(satellite=s, first_orbit=o, factor=f) for s, o, f in snap.derated],
+        priorities=snap.priorities,
     )
 
 
@@ -90,6 +92,12 @@ def event_to_dict(event: pb.Event) -> dict:
             "type": "degradation",
             "satellite": event.degradation.satellite,
             "factor": event.degradation.factor,
+        }
+    elif kind == "priority":
+        data |= {
+            "type": "priority",
+            "task": event.priority.task,
+            "priority": event.priority.priority,
         }
     else:
         raise ValueError("event has no kind set")

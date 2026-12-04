@@ -84,7 +84,7 @@ def dnss(world: World, pending: list[int], config: DNSSConfig | None = None) -> 
             if not movable:
                 continue
             nearest = min(movable, key=lambda t: abs(plan.start[t] - h.wstart[w]))
-            if plan.gain(nearest, plan.start[nearest]) > h.prio[task]:
+            if plan.gain(nearest, plan.start[nearest]) > plan.prio(task):
                 continue
             mark = plan.checkpoint()
             plan.remove(nearest)

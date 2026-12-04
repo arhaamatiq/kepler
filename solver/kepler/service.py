@@ -22,6 +22,7 @@ from kepler.dynamic import (
     Degradation,
     Event,
     Outage,
+    PriorityChange,
     UrgentRequest,
     World,
     apply,
@@ -51,6 +52,7 @@ class Snapshot:
     derated: list[tuple[int, int, float]] = field(
         default_factory=list
     )  # (satellite, first orbit, factor)
+    priorities: dict[int, float] = field(default_factory=dict)  # operator overrides
 
 
 @dataclass
@@ -83,6 +85,7 @@ def to_world(snap: Snapshot) -> World:
     plan.arrival = {int(t): at for t, at in snap.arrivals.items()}
     plan.clouded = set(snap.clouded)
     plan.derated = {sat: (orbit, factor) for sat, orbit, factor in snap.derated}
+    plan.priority = {int(t): float(p) for t, p in snap.priorities.items()}
     # Insert in start order so each placement is checked against what precedes it.
     for start, task, window in sorted(zip(snap.starts, snap.tasks, snap.windows)):
         if start >= snap.now and not plan.fits(task, window, start):
@@ -110,13 +113,20 @@ def to_snapshot(world: World, scenario_id: str, version: int) -> Snapshot:
         arrivals=dict(plan.arrival),
         clouded=sorted(plan.clouded),
         derated=[(sat, orbit, factor) for sat, (orbit, factor) in sorted(plan.derated.items())],
+        priorities=dict(plan.priority),
     )
 
 
 def initial(scenario_id: str) -> Snapshot:
     """The offline plan every episode starts from."""
     problem, pool = scenario(scenario_id)
-    return to_snapshot(initial_world(problem, list(pool)), scenario_id, version=0)
+    world = initial_world(problem, list(pool))
+    # Replans only re-validate the satellites they touch, so the plan they
+    # start from has to be known good in full.
+    rejected = eosbench.upstream_violations(problem, world.plan.assignments())
+    if rejected:
+        raise ValueError(f"offline plan of {scenario_id} is infeasible: {rejected[:3]}")
+    return to_snapshot(world, scenario_id, version=0)
 
 
 def parse_event(problem: Problem, data: dict) -> Event:
@@ -131,6 +141,8 @@ def parse_event(problem: Problem, data: dict) -> Event:
         return CloudReveal(at, tuple(int(w) for w in data["windows"]))
     if kind == "degradation":
         return Degradation(at, problem.sat_ids.index(data["satellite"]), float(data["factor"]))
+    if kind == "priority":
+        return PriorityChange(at, problem.task_ids.index(data["task"]), float(data["priority"]))
     raise ValueError(f"unknown event type {kind!r}")
 
 
@@ -147,6 +159,16 @@ def replan(snap: Snapshot, event_data: dict, check: bool = True) -> Reply:
         if unknown:
             raise ValueError(f"not unrevealed urgent tasks: {', '.join(unknown)}")
 
+    if isinstance(event, PriorityChange):
+        _, pool = scenario(snap.scenario)
+        name = problem.task_ids[event.task]
+        if not 0 < event.priority < float("inf"):
+            raise ValueError(f"priority must be a positive number, not {event.priority!r}")
+        if event.task in pool:
+            raise ValueError(f"{name} is an urgent request; its priority is fixed")
+        if world.plan.scheduled(event.task) and world.plan.start[event.task] < event.time:
+            raise ValueError(f"{name} has already been observed")
+
     before = world.plan.copy()
     started = time.perf_counter()
     lost = apply(world, event)
@@ -157,7 +179,7 @@ def replan(snap: Snapshot, event_data: dict, check: bool = True) -> Reply:
     problems: list[str] = []
     if check:
         problems = violations(world, after_event)
-        problems += eosbench.upstream_violations(problem, world.plan.assignments())
+        problems += eosbench.upstream_violations(problem, _retimed(before, world.plan))
     return Reply(
         snapshot=to_snapshot(world, snap.scenario, snap.version + 1),
         base_version=snap.version,
@@ -168,6 +190,22 @@ def replan(snap: Snapshot, event_data: dict, check: bool = True) -> Reply:
         solver_ms=solver_ms,
         violations=problems,
     )
+
+
+def _retimed(before: Plan, after: Plan) -> list[tuple[int, int, int]]:
+    """Assignments of every satellite whose timeline differs between two plans.
+
+    EOS-Bench judges an assignment against the others on the same satellite
+    only, so a satellite the repair left alone would be replayed to the same
+    verdict it got when its timeline last changed. Checking the rest keeps the
+    cost of validation in step with the size of the change, not of the plan.
+    """
+    return [
+        (task, after.window[task], after.start[task])
+        for sat in range(after.problem.n_sats)
+        if before.tasks[sat] != after.tasks[sat] or before.starts[sat] != after.starts[sat]
+        for task in after.tasks[sat]
+    ]
 
 
 def fleet_state(snap: Snapshot) -> list[dict]:

@@ -63,14 +63,15 @@ class _Move:
 def repair(world: World, pending: list[int], config: RepairConfig | None = None) -> RepairStats:
     cfg = config or RepairConfig()
     plan, now = world.plan, world.now
-    h = world.problem.hot
     deadline = math.inf if cfg.time_limit_s is None else time.perf_counter() + cfg.time_limit_s
     stats = RepairStats()
     origin = {t: (plan.window[t], plan.start[t]) for t in plan.tasks_after(now)}
 
     greedy_insert(plan, pending, not_before=now)
 
-    queue = deque((t, 1) for t in sorted(pending, key=lambda t: -h.prio[t]) if _short(plan, t, now))
+    queue = deque(
+        (t, 1) for t in sorted(pending, key=lambda t: -plan.prio(t)) if _short(plan, t, now)
+    )
     visited: set[int] = set()
     vacated: list[tuple[int, int, int]] = []
     while queue and time.perf_counter() < deadline:
@@ -176,7 +177,7 @@ def _best_move(world: World, task: int, cfg: RepairConfig, stats: RepairStats) -
                     plan.remove(b)
                 if plan.fits(task, w, s):
                     plan.add(task, w, s)
-                    for b in sorted(evict, key=lambda b: -h.prio[b]):
+                    for b in sorted(evict, key=lambda b: -plan.prio(b)):
                         slot = best_slot(plan, b, now)
                         if slot is not None:
                             plan.add(b, slot[0], slot[1])
@@ -215,7 +216,7 @@ def _eviction_sets(
 
 def _apply(world: World, task: int, move: _Move, vacated: list[tuple[int, int, int]]) -> list[int]:
     """Carry out a move found by _best_move; returns evicted tasks left without a slot."""
-    plan, now, h = world.plan, world.now, world.problem.hot
+    plan, now = world.plan, world.now
     if plan.scheduled(task):
         vacated.append(_span(plan, task))
         plan.remove(task)
@@ -224,7 +225,7 @@ def _apply(world: World, task: int, move: _Move, vacated: list[tuple[int, int, i
         plan.remove(b)
     plan.add(task, move.window, move.start)
     homeless = []
-    for b in sorted(move.evict, key=lambda b: -h.prio[b]):
+    for b in sorted(move.evict, key=lambda b: -plan.prio(b)):
         slot = best_slot(plan, b, now)
         if slot is None:
             homeless.append(b)

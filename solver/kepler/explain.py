@@ -10,7 +10,14 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from kepler.dynamic import CloudReveal, Degradation, Event, Outage, UrgentRequest
+from kepler.dynamic import (
+    CloudReveal,
+    Degradation,
+    Event,
+    Outage,
+    PriorityChange,
+    UrgentRequest,
+)
 from kepler.plan import Plan
 from kepler.problem import Problem
 
@@ -47,6 +54,8 @@ def describe(problem: Problem, event: Event) -> str:
         return (
             f"{problem.sat_ids[event.satellite]} derated to {event.factor:.0%} of its orbit budget"
         )
+    if isinstance(event, PriorityChange):
+        return f"priority of {problem.task_ids[event.task]} set to {event.priority:g}"
     raise TypeError(f"unknown event {event!r}")
 
 
@@ -73,12 +82,19 @@ def diff(
     problem = before.problem
     names = problem.task_ids
     cause = describe(problem, event)
-    lost_set = set(lost)
     urgent = set(event.tasks) if isinstance(event, UrgentRequest) else set()
+    # After a priority change nothing has lost its slot: `lost` are tasks given another chance.
+    repriced = event.task if isinstance(event, PriorityChange) else None
+    lost_set = set() if repriced is not None else set(lost)
     displaced_by = displaced_by or {}
+    took: dict[int, list[int]] = {}
+    for evicted, by in displaced_by.items():
+        took.setdefault(by, []).append(evicted)
 
     changes = []
     for task in range(problem.n_tasks):
+        if before.window[task] == after.window[task] and before.start[task] == after.start[task]:
+            continue
         was, now = _slot(before, task), _slot(after, task)
         if was == now:
             continue
@@ -99,6 +115,10 @@ def diff(
                 if now
                 else f"displaced by higher-value {by}; no free slot"
             )
+        elif task == repriced and was is None:
+            reason = f"scheduled at its new priority of {event.priority:g}"
+        elif was is None and task in took:
+            reason = "scheduled ahead of lower-value " + ", ".join(names[t] for t in took[task])
         elif was is None:
             reason = "took a slot freed during the repair"
         else:

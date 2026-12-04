@@ -71,7 +71,7 @@ class Task(_message.Message):
     def __init__(self, id: _Optional[str] = ..., latitude: _Optional[float] = ..., longitude: _Optional[float] = ..., priority: _Optional[float] = ..., duration_s: _Optional[int] = ..., urgent_pool: _Optional[bool] = ..., windows: _Optional[int] = ...) -> None: ...
 
 class Snapshot(_message.Message):
-    __slots__ = ("scenario", "version", "now_s", "tasks", "windows", "starts", "outages", "arrivals", "clouded", "derated", "satellites", "ends")
+    __slots__ = ("scenario", "version", "now_s", "tasks", "windows", "starts", "outages", "arrivals", "clouded", "derated", "satellites", "ends", "priorities")
     class ArrivalsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -79,6 +79,13 @@ class Snapshot(_message.Message):
         key: int
         value: int
         def __init__(self, key: _Optional[int] = ..., value: _Optional[int] = ...) -> None: ...
+    class PrioritiesEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: int
+        value: float
+        def __init__(self, key: _Optional[int] = ..., value: _Optional[float] = ...) -> None: ...
     SCENARIO_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     NOW_S_FIELD_NUMBER: _ClassVar[int]
@@ -91,6 +98,7 @@ class Snapshot(_message.Message):
     DERATED_FIELD_NUMBER: _ClassVar[int]
     SATELLITES_FIELD_NUMBER: _ClassVar[int]
     ENDS_FIELD_NUMBER: _ClassVar[int]
+    PRIORITIES_FIELD_NUMBER: _ClassVar[int]
     scenario: str
     version: int
     now_s: int
@@ -103,7 +111,8 @@ class Snapshot(_message.Message):
     derated: _containers.RepeatedCompositeFieldContainer[Derating]
     satellites: _containers.RepeatedScalarFieldContainer[int]
     ends: _containers.RepeatedScalarFieldContainer[int]
-    def __init__(self, scenario: _Optional[str] = ..., version: _Optional[int] = ..., now_s: _Optional[int] = ..., tasks: _Optional[_Iterable[int]] = ..., windows: _Optional[_Iterable[int]] = ..., starts: _Optional[_Iterable[int]] = ..., outages: _Optional[_Iterable[_Union[OutageSpan, _Mapping]]] = ..., arrivals: _Optional[_Mapping[int, int]] = ..., clouded: _Optional[_Iterable[int]] = ..., derated: _Optional[_Iterable[_Union[Derating, _Mapping]]] = ..., satellites: _Optional[_Iterable[int]] = ..., ends: _Optional[_Iterable[int]] = ...) -> None: ...
+    priorities: _containers.ScalarMap[int, float]
+    def __init__(self, scenario: _Optional[str] = ..., version: _Optional[int] = ..., now_s: _Optional[int] = ..., tasks: _Optional[_Iterable[int]] = ..., windows: _Optional[_Iterable[int]] = ..., starts: _Optional[_Iterable[int]] = ..., outages: _Optional[_Iterable[_Union[OutageSpan, _Mapping]]] = ..., arrivals: _Optional[_Mapping[int, int]] = ..., clouded: _Optional[_Iterable[int]] = ..., derated: _Optional[_Iterable[_Union[Derating, _Mapping]]] = ..., satellites: _Optional[_Iterable[int]] = ..., ends: _Optional[_Iterable[int]] = ..., priorities: _Optional[_Mapping[int, float]] = ...) -> None: ...
 
 class OutageSpan(_message.Message):
     __slots__ = ("satellite", "from_s", "until_s")
@@ -126,20 +135,22 @@ class Derating(_message.Message):
     def __init__(self, satellite: _Optional[int] = ..., first_orbit: _Optional[int] = ..., factor: _Optional[float] = ...) -> None: ...
 
 class Event(_message.Message):
-    __slots__ = ("id", "time_s", "outage", "urgent", "cloud", "degradation")
+    __slots__ = ("id", "time_s", "outage", "urgent", "cloud", "degradation", "priority")
     ID_FIELD_NUMBER: _ClassVar[int]
     TIME_S_FIELD_NUMBER: _ClassVar[int]
     OUTAGE_FIELD_NUMBER: _ClassVar[int]
     URGENT_FIELD_NUMBER: _ClassVar[int]
     CLOUD_FIELD_NUMBER: _ClassVar[int]
     DEGRADATION_FIELD_NUMBER: _ClassVar[int]
+    PRIORITY_FIELD_NUMBER: _ClassVar[int]
     id: str
     time_s: int
     outage: Outage
     urgent: UrgentRequest
     cloud: CloudReveal
     degradation: Degradation
-    def __init__(self, id: _Optional[str] = ..., time_s: _Optional[int] = ..., outage: _Optional[_Union[Outage, _Mapping]] = ..., urgent: _Optional[_Union[UrgentRequest, _Mapping]] = ..., cloud: _Optional[_Union[CloudReveal, _Mapping]] = ..., degradation: _Optional[_Union[Degradation, _Mapping]] = ...) -> None: ...
+    priority: PriorityChange
+    def __init__(self, id: _Optional[str] = ..., time_s: _Optional[int] = ..., outage: _Optional[_Union[Outage, _Mapping]] = ..., urgent: _Optional[_Union[UrgentRequest, _Mapping]] = ..., cloud: _Optional[_Union[CloudReveal, _Mapping]] = ..., degradation: _Optional[_Union[Degradation, _Mapping]] = ..., priority: _Optional[_Union[PriorityChange, _Mapping]] = ...) -> None: ...
 
 class Outage(_message.Message):
     __slots__ = ("satellites", "until_s")
@@ -168,6 +179,14 @@ class Degradation(_message.Message):
     satellite: str
     factor: float
     def __init__(self, satellite: _Optional[str] = ..., factor: _Optional[float] = ...) -> None: ...
+
+class PriorityChange(_message.Message):
+    __slots__ = ("task", "priority")
+    TASK_FIELD_NUMBER: _ClassVar[int]
+    PRIORITY_FIELD_NUMBER: _ClassVar[int]
+    task: str
+    priority: float
+    def __init__(self, task: _Optional[str] = ..., priority: _Optional[float] = ...) -> None: ...
 
 class ReplanRequest(_message.Message):
     __slots__ = ("snapshot", "event", "validate")

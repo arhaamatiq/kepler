@@ -49,7 +49,16 @@ class Degradation:
     factor: float
 
 
-Event = Outage | UrgentRequest | CloudReveal | Degradation
+@dataclass(frozen=True)
+class PriorityChange:
+    """An operator sets a task's priority."""
+
+    time: int
+    task: int
+    priority: float
+
+
+Event = Outage | UrgentRequest | CloudReveal | Degradation | PriorityChange
 
 
 @dataclass
@@ -89,6 +98,9 @@ def apply(world: World, event: Event) -> list[int]:
 
     if isinstance(event, Degradation):
         return _derate(world, event)
+
+    if isinstance(event, PriorityChange):
+        return _reprioritise(world, event)
 
     lost = []
     for sat in event.satellites:
@@ -137,6 +149,32 @@ def _derate(world: World, event: Degradation) -> list[int]:
             plan.remove(task)
             lost.append(task)
     return lost
+
+
+def _reprioritise(world: World, event: PriorityChange) -> list[int]:
+    """Record a new priority and return the tasks whose best placement it may change.
+
+    A waiting task that now counts for more deserves another attempt. A
+    scheduled one that now counts for less has become cheaper to displace, so
+    the tasks still waiting for room in its orbit are offered the chance.
+    """
+    plan, h = world.plan, world.problem.hot
+    task = event.task
+    was = plan.prio(task)
+    plan.set_priority(task, event.priority)
+    if not plan.scheduled(task):
+        return [task] if event.priority > was else []
+    if event.priority >= was or plan.start[task] < event.time:
+        return []
+    sat, orbit = h.wsat[plan.window[task]], h.worbit[plan.window[task]]
+    return [
+        t
+        for t in world.unscheduled()
+        if any(
+            h.wsat[w] == sat and h.worbit[w] == orbit and h.wend[w] - h.dur[t] >= event.time
+            for w in range(h.ptr[t], h.ptr[t + 1])
+        )
+    ]
 
 
 def violations(world: World, before: Plan | None = None) -> list[str]:

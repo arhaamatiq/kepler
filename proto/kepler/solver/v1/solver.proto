@@ -74,6 +74,7 @@ message Snapshot {
   // the satellite and end time of each assignment. Ignored on input.
   repeated int32 satellites = 11;
   repeated int32 ends = 12;
+  map<int32, double> priorities = 13;  // operator overrides of task priority
 }
 
 message OutageSpan {
@@ -96,6 +97,7 @@ message Event {
     UrgentRequest urgent = 4;
     CloudReveal cloud = 5;
     Degradation degradation = 6;
+    PriorityChange priority = 7;
   }
 }
 
@@ -115,6 +117,11 @@ message CloudReveal {
 message Degradation {
   string satellite = 1;
   double factor = 2;
+}
+
+message PriorityChange {
+  string task = 1;
+  double priority = 2;
 }
 
 message ReplanRequest {
