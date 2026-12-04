@@ -83,6 +83,15 @@ func (c *Coordinator) Handle(ctx context.Context, src store.Source, env event.En
 		if err != nil {
 			return Handled{}, err
 		}
+		// A confirmed proposal is a decision, not a report of something that
+		// happened at a moment in the past. If other events have moved the
+		// plan's clock on since it was previewed, it takes effect now.
+		if env.Event.Origin != nil && env.Event.TimeS < st.NowS {
+			env.Event.TimeS, ev.TimeS = st.NowS, st.NowS
+			if ev.Payload, err = json.Marshal(env.Event); err != nil {
+				return Handled{}, err
+			}
+		}
 		res, err := c.Planner.Replan(ctx, st, env)
 		var rejected *solver.ErrRejected
 		switch {

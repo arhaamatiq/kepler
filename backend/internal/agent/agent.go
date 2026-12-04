@@ -131,10 +131,13 @@ func (a *Agent) Respond(ctx context.Context, scenario string, history []Turn) (*
 		}},
 		Tools:        toolParams(listed.Tools),
 		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffort(a.Effort)},
-		// A request the model's safety classifiers decline is re-served by a
-		// fallback model inside the same call instead of failing the operator.
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
+	}
+	// A request the model's safety classifiers decline is re-served by a
+	// fallback model inside the same call instead of failing the operator.
+	// The Haiku models have no server-side fallback to route to.
+	if !strings.Contains(a.ModelID, "haiku") {
+		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
+		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
 	}
 
 	reply := &Reply{Calls: []Call{}, Stop: "max_rounds"}

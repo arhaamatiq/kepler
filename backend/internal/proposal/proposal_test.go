@@ -23,14 +23,17 @@ import (
 // version and one point of objective, unless told to refuse.
 type planner struct{ refuse string }
 
-func (p *planner) Replan(_ context.Context, st store.State, _ event.Envelope) (store.Result, error) {
+func (p *planner) Replan(_ context.Context, st store.State, env event.Envelope) (store.Result, error) {
 	if p.refuse != "" {
 		return store.Result{}, &solver.ErrRejected{Reason: p.refuse}
+	}
+	if env.Event.TimeS < st.NowS { // as the real solver does
+		return store.Result{}, &solver.ErrRejected{Reason: "event is older than the plan's clock"}
 	}
 	return store.Result{
 		BaseVersion: st.Version, Description: "priority of M1 set to 9", ObjectiveBefore: st.Objective, ObjectiveAfter: st.Objective + 1,
 		Changes: json.RawMessage(`[{"task":"M1","kind":"scheduled","before":null,"after":null,"reason":"test"}]`),
-		State:   &store.State{Scenario: st.Scenario, Version: st.Version + 1, NowS: st.NowS, Objective: st.Objective + 1, Snapshot: []byte("p")},
+		State:   &store.State{Scenario: st.Scenario, Version: st.Version + 1, NowS: env.Event.TimeS, Objective: st.Objective + 1, Snapshot: []byte("p")},
 	}, nil
 }
 
@@ -219,5 +222,32 @@ func TestWhatTheSolverRefusesIsNeverFiled(t *testing.T) {
 	r.planner.refuse = ""
 	if _, err := r.Propose(ctx, r.scenario, "a", "", event.Disruption{Type: event.Priority, Task: "M1"}); !errors.As(err, &invalid) {
 		t.Fatalf("priority 0: %v", err)
+	}
+}
+
+// The plan can move between the confirmation and the coordinator reaching the
+// event. A decision does not go stale the way a report of the past does.
+func TestAConfirmedProposalTakesEffectAtThePlansClock(t *testing.T) {
+	r, ctx := setup(t), context.Background()
+	p := r.propose(t)
+	if _, err := r.Confirm(ctx, p.ID, "duty-officer"); err != nil {
+		t.Fatal(err)
+	}
+	// Another event is handled first and moves the clock from 600 to 900.
+	r.deliver(t, event.Envelope{ID: uuid.New(), Scenario: r.scenario, Event: event.Disruption{Type: event.Outage, TimeS: 900, Satellites: []string{"S1"}}})
+	r.deliver(t, r.submitted[0])
+
+	if r.version(t) != 2 {
+		t.Fatalf("plan version %d: the confirmed proposal was not applied", r.version(t))
+	}
+	handled, err := r.st.EventByID(ctx, p.ID)
+	if err != nil || handled.Outcome != "committed" || handled.TimeS != 900 {
+		t.Fatalf("event: %+v, %v", handled, err)
+	}
+	// An ordinary event from the past is still refused.
+	late := event.Envelope{ID: uuid.New(), Scenario: r.scenario, Event: event.Disruption{Type: event.Outage, TimeS: 100, Satellites: []string{"S1"}}}
+	r.deliver(t, late)
+	if got, _ := r.st.EventByID(ctx, late.ID); got.Outcome != "rejected" {
+		t.Fatalf("late event: %+v", got)
 	}
 }
