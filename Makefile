@@ -32,3 +32,7 @@ figures:
 	$(PY) -m kepler.bench.plots ../results/heldout/single_shot.jsonl --out ../docs/img
 
 reproduce: setup data test bench figures
+
+.PHONY: proto
+proto:
+	./scripts/gen_proto.sh

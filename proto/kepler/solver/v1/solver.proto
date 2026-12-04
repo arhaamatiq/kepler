@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package kepler.solver.v1;
+
+option go_package = "github.com/arhaamatiq/kepler/backend/gen/solverv1;solverv1";
+
+// The solver holds static scenario data and nothing else. Every request
+// carries the world it should act on, every reply the world it produced, so
+// the backend's database stays the single source of truth for the plan.
+service Solver {
+  // Static description of a scenario: satellites, tasks, horizon.
+  rpc Describe(DescribeRequest) returns (Scenario);
+  // The offline plan an episode starts from.
+  rpc Initial(InitialRequest) returns (Snapshot);
+  // Apply one event to a snapshot and repair the plan around it.
+  rpc Replan(ReplanRequest) returns (ReplanReply);
+  // Readiness of every satellite at the snapshot's clock.
+  rpc FleetState(Snapshot) returns (FleetStateReply);
+}
+
+message DescribeRequest {
+  string scenario = 1;
+}
+
+message InitialRequest {
+  string scenario = 1;
+}
+
+message Scenario {
+  string id = 1;
+  string epoch = 2;    // ISO-8601 UTC time of t = 0
+  int32 horizon_s = 3;
+  repeated Satellite satellites = 4;
+  repeated Task tasks = 5;
+}
+
+message Satellite {
+  string id = 1;
+  bool agile = 2;
+  // Keplerian elements at the epoch, for drawing the orbit.
+  double semi_major_axis_km = 3;
+  double eccentricity = 4;
+  double inclination_deg = 5;
+  double raan_deg = 6;
+  double arg_perigee_deg = 7;
+  double mean_anomaly_deg = 8;
+}
+
+message Task {
+  string id = 1;
+  double latitude = 2;
+  double longitude = 3;
+  double priority = 4;
+  int32 duration_s = 5;
+  bool urgent_pool = 6;  // hidden from planning until revealed
+  int32 windows = 7;     // number of visibility windows in the horizon
+}
+
+// Everything that changes during a scenario. Tasks, windows and satellites
+// are indices into the Scenario's lists.
+message Snapshot {
+  string scenario = 1;
+  int64 version = 2;
+  int32 now_s = 3;
+  // The plan as three parallel arrays.
+  repeated int32 tasks = 4;
+  repeated int32 windows = 5;
+  repeated int32 starts = 6;
+  repeated OutageSpan outages = 7;
+  map<int32, int32> arrivals = 8;  // revealed urgent task -> arrival time
+  repeated int32 clouded = 9;
+  repeated Derating derated = 10;
+}
+
+message OutageSpan {
+  int32 satellite = 1;
+  int32 from_s = 2;
+  int32 until_s = 3;
+}
+
+message Derating {
+  int32 satellite = 1;
+  int32 first_orbit = 2;
+  double factor = 3;
+}
+
+message Event {
+  string id = 1;  // idempotency key assigned at ingest
+  int32 time_s = 2;
+  oneof kind {
+    Outage outage = 3;
+    UrgentRequest urgent = 4;
+    CloudReveal cloud = 5;
+    Degradation degradation = 6;
+  }
+}
+
+message Outage {
+  repeated string satellites = 1;
+  int32 until_s = 2;  // 0 means the rest of the horizon
+}
+
+message UrgentRequest {
+  repeated string tasks = 1;
+}
+
+message CloudReveal {
+  repeated int32 windows = 1;
+}
+
+message Degradation {
+  string satellite = 1;
+  double factor = 2;
+}
+
+message ReplanRequest {
+  Snapshot snapshot = 1;
+  Event event = 2;
+  bool validate = 3;  // replay the result through the constraint checks
+}
+
+message ReplanReply {
+  Snapshot snapshot = 1;
+  int64 base_version = 2;  // version the result was computed from
+  string event = 3;        // human-readable description of the event
+  repeated Change changes = 4;
+  double objective_before = 5;
+  double objective_after = 6;
+  double solver_ms = 7;
+  repeated string violations = 8;
+}
+
+message Slot {
+  string satellite = 1;
+  int32 start_s = 2;
+  int32 end_s = 3;
+}
+
+message Change {
+  string task = 1;
+  string kind = 2;  // scheduled, moved or dropped
+  Slot before = 3;  // unset if the task was not scheduled
+  Slot after = 4;   // unset if the task is no longer scheduled
+  string reason = 5;
+}
+
+message FleetStateReply {
+  repeated SatelliteState satellites = 1;
+}
+
+message SatelliteState {
+  string satellite = 1;
+  string state = 2;  // nominal, derated or outage
+  optional int32 outage_until_s = 3;
+  int32 orbit = 4;
+  optional double power_margin = 5;    // unused share of this orbit's budget
+  optional double storage_margin = 6;
+  int32 observations_ahead = 7;
+  optional int32 next_observation_s = 8;
+  optional int32 next_pass_s = 9;
+}
