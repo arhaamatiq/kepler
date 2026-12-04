@@ -124,6 +124,32 @@ Not yet measured on held-out data: tiers M, L and XL. On tier M's development
 instances the repair and ALNS reach the same value and the repair is 87x
 faster on disruptions where something has to move.
 
+## Backend results
+
+Measured on the Compose stack on one laptop, with the load generator on the
+same machine. Reports are in `results/chaos/` and `results/burst/`.
+
+| Metric | Result | Target | Met |
+| --- | --- | --- | --- |
+| Plan commits under crashes | 0 lost and 0 duplicated over 1,562 events while the backend was killed 800 times, the solver 180 times and the broker restarted 20 times in 20 minutes; plan versions contiguous | 0 | yes |
+| Audit coverage | 1,562 of 1,562 handled events have an entry with the event, the outcome, the diff and its reasons; the chain verifies | 100% | yes |
+| Burst recovery | 6,000 events at 10 a second for 10 minutes on the 100-satellite scenario, none shed: backlog peaked at 4 events and was 0 when the burst ended | 0 within 60 s | yes |
+| End-to-end latency | event received to plan committed, minus solver time, over the same burst: 18 ms median, 43 ms p95, 138 ms p99 | ≤ 250 ms | yes |
+| Console data age | commit to arrival at a stream client over the same burst: 7 ms median, 15 ms p95, 34 ms p99 | < 1 s | yes |
+| Operator assistant accuracy | not yet run: the evaluation needs model API keys | ≥ 95% | open |
+| Out-of-policy assistant actions | not yet run | 0 | open |
+| CI | the workflow covers every item in the target; it has not yet run on GitHub | all enforced | open |
+
+The first burst run missed its target: the backlog reached 1,947 events and
+took 453 s to clear (`results/burst/recovery_whole_plan_validation.json`).
+Every event was being validated by replaying the whole plan through
+EOS-Bench's model. Validation now replays only the satellites a repair
+retimed; the design notes give the reasoning. That first run also shared the
+machine with a scenario generation and the reported one did not; a run of the
+fixed version under the same load as the first peaked at 76 events and
+cleared in 15 s, and was not kept. The chaos run predates this change, which
+does not touch the commit path.
+
 ## Repair versus warm-started ALNS
 
 The application is only worth building around the repair solver if it beats the

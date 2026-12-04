@@ -37,7 +37,9 @@ of disruptions each. Targets were fixed before the solver existed and are in
 | Untouched assignments left unchanged | **97.0%** (ALNS 86.2%, full re-solve 15.6%) | ≥ 90% |
 | Urgent requests observed on their first feasible pass | **97.5%** | ≥ 90% |
 | Constraint violations, replayed through EOS-Bench's model | **0** | 0 |
-| Event received to plan committed, outside the solver | 36 ms median, 53 ms p95 (one 16-event episode) | ≤ 250 ms |
+| Event received to plan committed, outside the solver, at 10 events a second | 18 ms median, **43 ms p95** | ≤ 250 ms |
+| Backlog after 10 minutes at 10 events a second | never above 4 events, **0** when the burst ended | 0 within 60 s |
+| Plan change reaching a stream client | 7 ms median, 15 ms p95 | < 1 s |
 | Lost or duplicated plan commits across 1,000 injected crashes | **0 lost, 0 duplicated** over 1,562 events | 0 |
 
 ![Replan time and value kept](docs/img/time_vs_value_s.png)
@@ -63,6 +65,13 @@ times, in 20 minutes. Afterwards every one of the 1,562 events had been handled
 exactly once (1,446 committed, 116 correctly rejected), plan versions were
 contiguous, the audit chain verified, and all 1,446 versions had been announced
 on Kafka, 63 of them more than once, which consumers are built to ignore.
+
+The burst figures are from `backend/cmd/burst` on the 100-satellite scenario.
+The first run of that test failed: the backlog reached 1,947 events and took
+453 s to clear, because every event was validated by replaying the whole
+plan. Validation now covers only the satellites a repair retimed, which is
+what the numbers above measure; [docs/design.md](docs/design.md) has the
+reasoning and both reports are in `results/burst`.
 
 Over a rolling 12-hour episode of sixteen outages and urgent requests, each
 method carrying its own plan forward, the repair realises the same value as
@@ -109,7 +118,41 @@ before it, holding the event, the diff and the stated reason for each change.
 The table refuses updates and deletes; `kepler verify-audit` recomputes the
 chain.
 
+**Operator assistant.** An operator can ask a language model why the plan
+changed or have it prepare a priority change or an urgent request. The model
+is an agent with four tools, served over the Model Context Protocol (MCP), and
+it reaches them only through [AgentGate](https://github.com/arhaamatiq/agentgate),
+a policy gateway that checks every call. Its tools can read and can file
+proposals; they cannot change the plan. A proposal carries the solver's
+preview of what would move, and takes effect only when a person confirms it
+in the console, as an ordinary event through the same pipeline.
+
 More in [docs/design.md](docs/design.md), including what was considered instead.
+
+## Engineering
+
+- **Backend, Go.** REST API and a server-sent event stream; an event-driven
+  core on Kafka, with disruptions and telemetry in and plan changes out;
+  worker pools with backpressure at ingest, in the coordinator and in
+  telemetry; gRPC to the solver; PostgreSQL as the plan of record.
+- **Solver, Python.** Real-time scheduling by local repair, with the
+  optimization baselines it is measured against: tuned ALNS, an exact MIP on
+  HiGHS, greedy and D-NSS-style repair.
+- **Console, React and TypeScript.** CesiumJS globe, fleet readiness, live
+  plan diffs, the audit trail and proposal review.
+- **LLM integration.** The assistant's loop runs in the backend on the
+  Anthropic API; its tools are an MCP server in the same binary, on a listener
+  that only the gateway can reach.
+- **Operations.** Docker Compose for one machine; Kubernetes manifests
+  (kustomize) for a cluster, deployed and smoke-tested on kind; Prometheus
+  metrics from both services; OpenTelemetry traces that follow one disruption
+  from the HTTP request, across Kafka, through the solver and into the commit.
+- **Testing and CI.** Unit, property and equivalence tests for the solver;
+  Kafka and Postgres integration tests for the backend; a gate that fails a
+  change which makes replanning slower or worse by more than 5%; all wired
+  into a GitHub Actions workflow together with the kind deployment.
+- **Reliability under faults.** The chaos and burst harnesses under
+  `backend/cmd` drive the real services and produce the numbers above.
 
 ## Run it
 
@@ -121,6 +164,13 @@ docker compose up -d --build
 
 The console is at http://localhost:5173, the API at http://localhost:8080,
 Prometheus at http://localhost:9090 and Jaeger at http://localhost:16686.
+
+The assistant is a separate overlay, because it needs model API keys
+(`.env.example` lists them):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.agent.yml up -d --build
+```
 
 To reproduce the held-out numbers (about 45 minutes; the MIP comparison adds
 two hours):
@@ -137,10 +187,12 @@ is downloaded.
 | Path | |
 | --- | --- |
 | `solver/` | Python: scenario model, repair solver, baselines, disruption track, benchmarks, gRPC service |
-| `backend/` | Go: API, coordinator, Kafka plumbing, Postgres store, audit chain, chaos harness |
+| `backend/` | Go: API, coordinator, Kafka plumbing, Postgres store, audit chain, assistant and its tools, chaos and burst harnesses |
 | `console/` | React, TypeScript and CesiumJS mission-control view |
 | `proto/` | the gRPC contract between backend and solver |
 | `scenarios/` | frozen development and held-out instances |
+| `evals/` | golden requests and fixture for evaluating the assistant |
+| `deploy/` | Kubernetes manifests, Prometheus configuration, the assistant's gateway policy |
 | `results/` | raw benchmark rows behind every number above |
 | `third_party/eos-bench` | the benchmark, pinned as a submodule |
 

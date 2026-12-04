@@ -81,8 +81,9 @@ found, at commit `af994ce`.
    others are waiting, so nearly every candidate is worse than the incumbent.
    On the bundled scenario it returns its starting plan. The ALNS used as a
    baseline here re-offers every removed task.
-4. **The MIP needs PuLP 2.x** and spends most of its time enumerating conflict
-   pairs in Python before the solver starts.
+4. **The MIP fails on current PuLP** (4.x; it is pinned to 2.x here) and
+   spends most of its time enumerating conflict pairs in Python before the
+   solver starts.
 
 ### Scenario tiers
 
@@ -252,6 +253,34 @@ catches up on reconnect, so a slow client cannot hold memory or delay others.
   Telemetry describes current state; storing a report already superseded is
   wasted work.
 
+### Cost of an event
+
+A repair touches a handful of tasks, but the first version of the service
+around it did three things per event in proportion to the whole plan: rebuilt
+the plan from its snapshot, replayed all of it through EOS-Bench's constraint
+model, and compared every task before and after. On the 100-satellite
+scenario that turned a 1.5 ms repair into a request of about 150 ms in a
+container on a loaded laptop. The burst test showed what that costs: at ten
+events a second the coordinator handled under seven, the backlog reached
+1,947 events and took 453 s to drain once the burst stopped.
+
+Validation now replays only the satellites whose timeline a repair changed.
+EOS-Bench judges an assignment against the others on the same satellite and
+nothing else, so a satellite the repair left alone would get the verdict it
+got when it last changed; the offline plan each scenario starts from is
+replayed in full, once. The diff skips tasks whose slot did not move. The
+rebuild from the snapshot stays, because it re-checks the stored plan against
+the fast model on every request, and costs about 4 ms at 1,500 observations.
+The same test afterwards: the backlog never exceeded four events and was at
+zero when the burst ended, with 43 ms at the 95th percentile from an event's
+arrival to its commit. The two runs are not like for like, because the first
+shared the laptop with a six-process scenario generation and the last did
+not. A run of the fixed version under that same load peaked at 76 events and
+cleared in 15 s.
+
+*Alternative:* keep the plan in the solver's memory between events. Faster
+still, but it gives up the stateless solver for milliseconds nothing needs yet.
+
 ### Restarts
 
 The coordinator joins its consumer group as a static member, named after its
@@ -404,3 +433,22 @@ they do not sample how real operators write.
   counted in feasibility probes, the operation replan time is made of, because
   the count is exact while wall time on a busy machine varied by 45% between
   identical runs. Wall time is still checked against a 2x bound.
+- **Commits under faults.** Integration tests against real Kafka and Postgres
+  cover redelivery, repeated ids, stale results and a consumer killed
+  mid-stream. The chaos harness goes further: it kills the real backend and
+  solver and restarts the broker under a stream of events, then checks that
+  every event was handled once, versions are contiguous and the audit chain
+  verifies. The burst harness measures backlog and latency at ten times the
+  normal rate.
+- **Proposals.** Against Postgres: a proposal changes nothing until it is
+  confirmed, a preview of an older plan is refreshed and not applied, and a
+  confirmation that fails halfway neither loses the change nor applies it
+  twice.
+- **The assistant.** The loop runs against a scripted model: tool results
+  return in one message, the prompt prefix does not change between rounds, a
+  blocked call is recorded and shown to the model, rounds are bounded. The
+  tools are exercised through an in-memory MCP client. A separate suite runs
+  the real gateway in front of the real tools with no model: reads pass,
+  proposals are held without a judge, and calls outside the policy never
+  arrive. The evaluation's scoring rules have tests of their own, since they
+  decide the reported number.
