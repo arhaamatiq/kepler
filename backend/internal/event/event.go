@@ -17,6 +17,7 @@ const (
 	Urgent      = "urgent"
 	Cloud       = "cloud"
 	Degradation = "degradation"
+	Priority    = "priority"
 )
 
 // Disruption is the JSON body of an event. Which fields apply depends on Type.
@@ -29,6 +30,19 @@ type Disruption struct {
 	Windows    []int32  `json:"windows,omitempty"`    // cloud
 	Satellite  string   `json:"satellite,omitempty"`  // degradation
 	Factor     float64  `json:"factor,omitempty"`     // degradation
+	Task       string   `json:"task,omitempty"`       // priority
+	Priority   float64  `json:"priority,omitempty"`   // priority
+	// Origin is set on events that began as an agent's proposal. It travels
+	// with the event into the audit log, so the record of a plan change says
+	// who asked for it and who approved it.
+	Origin *Origin `json:"origin,omitempty"`
+}
+
+type Origin struct {
+	Proposal    uuid.UUID `json:"proposal"`
+	ProposedBy  string    `json:"proposed_by"`
+	ConfirmedBy string    `json:"confirmed_by"`
+	Reason      string    `json:"reason,omitempty"`
 }
 
 // Validate checks shape only. Whether the named satellites and tasks exist,
@@ -61,6 +75,13 @@ func (d Disruption) Validate() error {
 		if d.Factor <= 0 || d.Factor >= 1 {
 			return errors.New("factor must be between 0 and 1")
 		}
+	case Priority:
+		if d.Task == "" {
+			return errors.New("priority change needs a task")
+		}
+		if d.Priority <= 0 {
+			return errors.New("priority must be positive")
+		}
 	default:
 		return fmt.Errorf("unknown event type %q", d.Type)
 	}
@@ -79,6 +100,8 @@ func (d Disruption) Proto(id uuid.UUID) *solverv1.Event {
 		ev.Kind = &solverv1.Event_Cloud{Cloud: &solverv1.CloudReveal{Windows: d.Windows}}
 	case Degradation:
 		ev.Kind = &solverv1.Event_Degradation{Degradation: &solverv1.Degradation{Satellite: d.Satellite, Factor: d.Factor}}
+	case Priority:
+		ev.Kind = &solverv1.Event_Priority{Priority: &solverv1.PriorityChange{Task: d.Task, Priority: d.Priority}}
 	}
 	return ev
 }

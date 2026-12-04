@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS plan_versions (
     UNIQUE (event_id)
 );
 
+-- "Which change last touched this task?" is asked of the changes column.
+CREATE INDEX IF NOT EXISTS plan_versions_changes ON plan_versions USING gin (changes jsonb_path_ops);
+
 -- Where each consumer resumes. Written in the same transaction as the work
 -- the offset covers; Kafka's own committed offsets are never consulted.
 CREATE TABLE IF NOT EXISTS consumer_offsets (
@@ -110,3 +113,25 @@ CREATE TABLE IF NOT EXISTS telemetry (
     received_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (scenario, satellite)
 );
+
+-- A change an agent has asked for, held until a person decides on it. The
+-- row carries the preview that person is shown. Nothing here touches the
+-- plan: a confirmed proposal becomes an ordinary event with the same id and
+-- takes the same road as every other disruption.
+CREATE TABLE IF NOT EXISTS proposals (
+    id               uuid        PRIMARY KEY,
+    scenario         text        NOT NULL,
+    proposed_by      text        NOT NULL,
+    reason           text        NOT NULL DEFAULT '',
+    event            jsonb       NOT NULL,
+    base_version     bigint      NOT NULL,   -- plan version the preview was computed from
+    summary          text        NOT NULL,
+    objective_before double precision NOT NULL,
+    objective_after  double precision NOT NULL,
+    changes          jsonb       NOT NULL,
+    status           text        NOT NULL DEFAULT 'pending',  -- pending, confirmed, rejected, expired
+    decided_by       text,
+    decided_at       timestamptz,
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS proposals_by_scenario ON proposals (scenario, created_at DESC);

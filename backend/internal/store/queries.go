@@ -55,6 +55,41 @@ func (s *Store) Changes(ctx context.Context, scenario string, after int64, limit
 	return out, rows.Err()
 }
 
+const changeColumns = `v.version, v.base_version, v.event_id, v.event, e.kind, v.time_s, v.objective_before,
+	v.objective_after, v.solver_ms, v.changes, e.received_at, v.committed_at`
+
+func (s *Store) oneChange(ctx context.Context, scenario, where string, args ...any) (*PlanChange, error) {
+	c := PlanChange{Scenario: scenario}
+	err := s.pool.QueryRow(ctx,
+		`SELECT `+changeColumns+` FROM plan_versions v JOIN events e USING (event_id)
+		 WHERE v.scenario = $1 AND `+where+` ORDER BY v.version DESC LIMIT 1`, append([]any{scenario}, args...)...,
+	).Scan(&c.Version, &c.BaseVersion, &c.EventID, &c.Event, &c.Kind, &c.TimeS, &c.ObjectiveBefore,
+		&c.ObjectiveAfter, &c.SolverMs, &c.Changes, &c.ReceivedAt, &c.CommittedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &c, err
+}
+
+// Change returns one committed plan version, or the latest if version is 0.
+// It returns nil if there is none.
+func (s *Store) Change(ctx context.Context, scenario string, version int64) (*PlanChange, error) {
+	if version == 0 {
+		return s.oneChange(ctx, scenario, `true`)
+	}
+	return s.oneChange(ctx, scenario, `v.version = $2`, version)
+}
+
+// ChangeTouching returns the latest plan version that scheduled, moved or
+// dropped the task, or nil if none did.
+func (s *Store) ChangeTouching(ctx context.Context, scenario, task string) (*PlanChange, error) {
+	probe, err := json.Marshal([]map[string]string{{"task": task}})
+	if err != nil {
+		return nil, err
+	}
+	return s.oneChange(ctx, scenario, `v.changes @> $2::jsonb`, string(probe))
+}
+
 // EventRecord is how an event was handled.
 type EventRecord struct {
 	ID          uuid.UUID       `json:"event_id"`

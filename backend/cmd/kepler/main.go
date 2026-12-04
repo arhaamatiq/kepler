@@ -29,6 +29,7 @@ import (
 	"github.com/arhaamatiq/kepler/backend/internal/coordinator"
 	"github.com/arhaamatiq/kepler/backend/internal/event"
 	"github.com/arhaamatiq/kepler/backend/internal/fleet"
+	"github.com/arhaamatiq/kepler/backend/internal/mcpserver"
 	"github.com/arhaamatiq/kepler/backend/internal/obs"
 	"github.com/arhaamatiq/kepler/backend/internal/solver"
 	"github.com/arhaamatiq/kepler/backend/internal/store"
@@ -36,6 +37,7 @@ import (
 
 type config struct {
 	HTTPAddr      string
+	MCPAddr       string // agent tools; empty disables them
 	DSN           string
 	Brokers       []string
 	SolverAddr    string
@@ -57,6 +59,7 @@ func env(key, fallback string) string {
 func loadConfig() (config, error) {
 	c := config{
 		HTTPAddr:   env("KEPLER_HTTP_ADDR", ":8080"),
+		MCPAddr:    os.Getenv("KEPLER_MCP_ADDR"),
 		DSN:        env("KEPLER_POSTGRES_DSN", "postgres://kepler:kepler@localhost:5432/kepler"),
 		Brokers:    strings.Split(env("KEPLER_KAFKA_BROKERS", "localhost:9092"), ","),
 		SolverAddr: env("KEPLER_SOLVER_ADDR", "localhost:50051"),
@@ -216,7 +219,12 @@ func serve(cfg config) error {
 		Store: st, Solver: sol, Producer: producer, Hub: hub, Metrics: metrics, Registry: registry,
 		Scenarios: cfg.Scenarios, Origin: cfg.Origin,
 	}
+	server.Review = server.Proposals(sol)
 	httpServer := &http.Server{Addr: cfg.HTTPAddr, Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	// The agent's tools get a listener of their own so that it can be left
+	// unpublished: the only way in is meant to be the policy gateway.
+	tools := &mcpserver.Server{Store: st, Solver: sol, Proposals: server.Review, Scenarios: cfg.Scenarios}
+	mcpServer := &http.Server{Addr: cfg.MCPAddr, Handler: tools.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	var wg sync.WaitGroup
 	failed := make(chan error, 8)
@@ -264,6 +272,16 @@ func serve(cfg config) error {
 		return nil
 	})
 
+	if cfg.MCPAddr != "" {
+		run("mcp", func() error {
+			slog.Info("serving agent tools", "addr", cfg.MCPAddr)
+			if err := mcpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		})
+	}
+
 	select {
 	case <-ctx.Done():
 	case err = <-failed:
@@ -272,6 +290,7 @@ func serve(cfg config) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutdown)
+	_ = mcpServer.Shutdown(shutdown)
 	wg.Wait()
 	return err
 }

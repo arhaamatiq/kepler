@@ -24,6 +24,7 @@ import (
 	"github.com/arhaamatiq/kepler/backend/internal/bus"
 	"github.com/arhaamatiq/kepler/backend/internal/event"
 	"github.com/arhaamatiq/kepler/backend/internal/obs"
+	"github.com/arhaamatiq/kepler/backend/internal/proposal"
 	"github.com/arhaamatiq/kepler/backend/internal/solver"
 	"github.com/arhaamatiq/kepler/backend/internal/store"
 )
@@ -37,6 +38,7 @@ type Server struct {
 	Registry  *prometheus.Registry
 	Scenarios []string
 	Origin    string // allowed CORS origin for the console; empty disables CORS
+	Review    *proposal.Service
 
 	// ingest bounds the produces in flight. When it is full the server says
 	// so with 503 instead of queueing requests it cannot serve promptly.
@@ -62,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/scenarios/{id}/disruptions", s.postDisruption)
 	mux.HandleFunc("POST /v1/scenarios/{id}/telemetry", s.postTelemetry)
 	mux.HandleFunc("GET /v1/events/{event}", s.eventStatus)
+	mux.HandleFunc("GET /v1/scenarios/{id}/proposals", s.listProposals)
+	mux.HandleFunc("POST /v1/proposals/{proposal}/confirm", s.decideProposal(true))
+	mux.HandleFunc("POST /v1/proposals/{proposal}/reject", s.decideProposal(false))
 
 	return otelhttp.NewHandler(s.cors(mux), "http")
 }
