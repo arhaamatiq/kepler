@@ -44,6 +44,7 @@ type config struct {
 	Origin        string
 	Partitions    int32
 	Workers       int
+	InstanceID    string // static Kafka group membership; see bus.NewConsumer
 }
 
 func env(key, fallback string) string {
@@ -61,6 +62,7 @@ func loadConfig() (config, error) {
 		SolverAddr: env("KEPLER_SOLVER_ADDR", "localhost:50051"),
 		Scenarios:  strings.Split(env("KEPLER_SCENARIOS", "s20_dist1-t096h-12h-1000"), ","),
 		Origin:     os.Getenv("KEPLER_CORS_ORIGIN"),
+		InstanceID: os.Getenv("KEPLER_INSTANCE_ID"),
 	}
 	timeout, err := time.ParseDuration(env("KEPLER_SOLVER_TIMEOUT", "30s"))
 	if err != nil {
@@ -86,6 +88,9 @@ func main() {
 		cmd = os.Args[1]
 	}
 	cfg, err := loadConfig()
+	if prefix := os.Getenv("KEPLER_TOPIC_PREFIX"); prefix != "" {
+		bus.SetPrefix(prefix)
+	}
 	if err == nil {
 		switch cmd {
 		case "serve":
@@ -196,7 +201,7 @@ func serve(cfg config) error {
 		Plans: st, Planner: sol, PlansTopic: bus.TopicPlanChanges,
 		Hooks: coordinator.Hooks{Stale: metrics.Stale.Inc},
 	}
-	consumer, err := bus.NewConsumer(cfg.Brokers, "kepler-coordinator", bus.TopicDisruptions, st, cfg.Workers,
+	consumer, err := bus.NewConsumer(cfg.Brokers, coordinatorName(), bus.TopicDisruptions, cfg.InstanceID, st, cfg.Workers,
 		func(ctx context.Context, rec *kgo.Record) error { return handleRecord(ctx, coord, metrics, rec) })
 	if err != nil {
 		return err
@@ -271,6 +276,10 @@ func serve(cfg config) error {
 	return err
 }
 
+// coordinatorName is the consumer group, and the key its offsets are stored
+// under. It follows the topic so separate topic sets never share a position.
+func coordinatorName() string { return bus.TopicDisruptions + ".coordinator" }
+
 // seed stores a scenario's initial plan the first time the backend sees it.
 func seed(ctx context.Context, st *store.Store, sol *solver.Client, scenario string) error {
 	if _, err := sol.Scenario(ctx, scenario); err != nil {
@@ -314,7 +323,7 @@ func handleRecord(ctx context.Context, coord *coordinator.Coordinator, m *obs.Me
 	span.SetAttributes(attribute.String("kepler.scenario", envelope.Scenario), attribute.String("kepler.event", envelope.ID.String()),
 		attribute.String("kepler.kind", envelope.Event.Type))
 
-	src := store.Source{Consumer: "kepler-coordinator", Topic: rec.Topic, Partition: rec.Partition, Offset: rec.Offset}
+	src := store.Source{Consumer: coordinatorName(), Topic: rec.Topic, Partition: rec.Partition, Offset: rec.Offset}
 	done, err := coord.Handle(ctx, src, envelope)
 	if err != nil {
 		span.RecordError(err)

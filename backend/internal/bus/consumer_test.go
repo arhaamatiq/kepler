@@ -114,7 +114,7 @@ func TestConsumerHandlesEveryRecordOnceAcrossRestarts(t *testing.T) {
 			}
 			return nil
 		}
-		consumer, err := bus.NewConsumer(brokers(), name, topic, st, partitions, handle)
+		consumer, err := bus.NewConsumer(brokers(), name, topic, "", st, partitions, handle)
 		if err != nil {
 			t.Fatal(err)
 		}

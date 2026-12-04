@@ -34,7 +34,7 @@ type Telemetry struct {
 func (t *Telemetry) Run(ctx context.Context) error {
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(t.Brokers...),
-		kgo.ConsumerGroup("kepler-telemetry"),
+		kgo.ConsumerGroup(bus.TopicTelemetry+".store"),
 		kgo.ConsumeTopics(bus.TopicTelemetry),
 		kgo.FetchMaxWait(250*time.Millisecond),
 	)

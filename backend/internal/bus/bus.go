@@ -15,11 +15,20 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-const (
+// Topic names. They are fixed for the life of a process; SetPrefix exists so
+// that a test run can use topics of its own on a shared broker.
+var (
 	TopicDisruptions = "kepler.disruptions"
 	TopicTelemetry   = "kepler.telemetry"
 	TopicPlanChanges = "kepler.plan-changes"
 )
+
+// SetPrefix renames the topics. Call it once, before anything is started.
+func SetPrefix(prefix string) {
+	TopicDisruptions = prefix + ".disruptions"
+	TopicTelemetry = prefix + ".telemetry"
+	TopicPlanChanges = prefix + ".plan-changes"
+}
 
 // NewProducer returns a client that waits for all in-sync replicas and is
 // idempotent, so a retried produce cannot write a record twice.
@@ -74,17 +83,27 @@ type Consumer struct {
 	offsets Offsets
 }
 
-func NewConsumer(brokers []string, name, topic string, offsets Offsets, workers int, handle Handler) (*Consumer, error) {
+// NewConsumer joins the group `name`. A non-empty instanceID makes the member
+// static: a process that restarts under the same id takes its partitions back
+// at once, where a new dynamic member would wait out the dead one's session
+// timeout before the group rebalances.
+func NewConsumer(brokers []string, name, topic, instanceID string, offsets Offsets, workers int, handle Handler) (*Consumer, error) {
 	c := &Consumer{Name: name, Topic: topic, Workers: max(1, workers), Handle: handle, offsets: offsets}
-	cl, err := kgo.NewClient(
+	opts := []kgo.Opt{
 		kgo.SeedBrokers(brokers...),
 		kgo.ConsumerGroup(name),
 		kgo.ConsumeTopics(topic),
 		kgo.DisableAutoCommit(),
 		kgo.BlockRebalanceOnPoll(),
 		kgo.AdjustFetchOffsetsFn(c.resume),
-		kgo.FetchMaxWait(250*time.Millisecond),
-	)
+		kgo.FetchMaxWait(250 * time.Millisecond),
+		kgo.SessionTimeout(10 * time.Second),
+		kgo.HeartbeatInterval(2 * time.Second),
+	}
+	if instanceID != "" {
+		opts = append(opts, kgo.InstanceID(instanceID))
+	}
+	cl, err := kgo.NewClient(opts...)
 	if err != nil {
 		return nil, err
 	}
