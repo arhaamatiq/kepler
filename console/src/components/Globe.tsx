@@ -63,6 +63,8 @@ export function Globe({ scenario, plan, fleet, selected, focus, playing, speed, 
       fullscreenButton: false,
       infoBox: false,
       selectionIndicator: false,
+      // The track file carries its own clock; the plan's clock is the one that counts.
+      automaticallyTrackDataSourceClocks: false,
     });
     viewerRef.current = viewer;
     const scene = viewer.scene;
@@ -127,7 +129,7 @@ export function Globe({ scenario, plan, fleet, selected, focus, playing, speed, 
     }
     positions.current = targetPosition;
 
-    viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-20, 15, 19_000_000) });
+    viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-20, 15, 15_000_000) });
     return () => {
       cancelled = true;
       remove();

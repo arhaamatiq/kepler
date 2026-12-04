@@ -22,3 +22,6 @@ dist/
 # local environment
 .env
 .DS_Store
+
+# demo recording intermediates
+/docs/media/frames/
