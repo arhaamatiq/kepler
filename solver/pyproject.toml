@@ -9,8 +9,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+data = [
+    "ijson>=3.3",
+    "py7zr>=1.0",
+    "orekit-jpype[jdk4py]>=13",
+]
 bench = [
-    "pulp>=2.9",
+    "pulp>=2.9,<3",  # eos-bench targets the 2.x API
     "matplotlib>=3.9",
 ]
 dev = [
@@ -28,6 +33,7 @@ packages = ["kepler"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: needs Orekit and takes tens of seconds"]
 
 [tool.ruff]
 line-length = 100

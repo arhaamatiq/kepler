@@ -1,8 +1,8 @@
 # personal notes, plans and drafts
-private/
+/private/
 
 # data is fetched or generated, never committed
-data/
+/data/
 
 # python
 .venv/
