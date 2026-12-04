@@ -16,6 +16,10 @@ from kepler.problem import Problem
 
 _EPS = 1e-9
 
+# An urgent task observed the moment it arrives earns its full priority; the
+# value then falls linearly, losing this fraction by the end of the horizon.
+URGENT_DECAY = 0.5
+
 
 class Plan:
     def __init__(self, problem: Problem) -> None:
@@ -26,6 +30,7 @@ class Plan:
         self.ends: list[list[int]] = [[] for _ in range(n_sats)]
         self.tasks: list[list[int]] = [[] for _ in range(n_sats)]
         self.outages: list[list[tuple[int, int]]] = [[] for _ in range(n_sats)]
+        self.arrival: dict[int, int] = {}  # urgent task -> time it was revealed
         self.window: list[int] = [-1] * problem.n_tasks
         self.start: list[int] = [-1] * problem.n_tasks
         self.orbit_power: dict[tuple[int, int], float] = {}
@@ -39,6 +44,28 @@ class Plan:
     def scheduled(self, task: int) -> bool:
         return self.window[task] >= 0
 
+    def gain(self, task: int, start: int) -> float:
+        """Objective contribution of observing `task` at `start`."""
+        priority = self._h.prio[task]
+        arrived = self.arrival.get(task)
+        if arrived is None:
+            return priority
+        left = self.problem.horizon - arrived
+        return priority * (1.0 - URGENT_DECAY * (start - arrived) / left) if left > 0 else priority
+
+    def orbit_members(self, window: int) -> list[int]:
+        """Tasks drawing on the same satellite-orbit resource budget as `window`."""
+        h = self._h
+        orbit = h.worbit[window]
+        return [t for t in self.tasks[h.wsat[window]] if h.worbit[self.window[t]] == orbit]
+
+    def orbit_full(self, window: int) -> bool:
+        return not self._orbit_ok(window, self._h.wsat[window])
+
+    def tasks_after(self, t: int) -> list[int]:
+        """Scheduled tasks whose observation starts at or after `t`."""
+        return [task for task, w in enumerate(self.window) if w >= 0 and self.start[task] >= t]
+
     def assignments(self) -> list[tuple[int, int, int]]:
         """(task, window, start) for every scheduled task, in task order."""
         return [(t, w, self.start[t]) for t, w in enumerate(self.window) if w >= 0]
@@ -49,9 +76,7 @@ class Plan:
         if self.window[task] >= 0 or h.wtask[window] != task:
             return False
         d = h.dur[task]
-        if not h.wstart[window] <= start <= h.wend[window] - d or start != self._snap(
-            window, start
-        ):
+        if not h.wstart[window] <= start <= h.wend[window] - d or start != self.snap(window, start):
             return False
         sat = h.wsat[window]
         return self._orbit_ok(window, sat) and self._bump(sat, start, d) is None
@@ -65,14 +90,14 @@ class Plan:
         if last < h.wstart[window] or not self._orbit_ok(window, sat):
             return None
         if not h.agile[sat]:
-            t = self._snap(window, h.wstart[window])
+            t = self.snap(window, h.wstart[window])
             return t if t >= not_before and self._bump(sat, t, d) is None else None
-        t = self._snap(window, max(h.wstart[window], not_before))
+        t = self.snap(window, max(h.wstart[window], not_before))
         while t <= last:
             bump = self._bump(sat, t, d)
             if bump is None:
                 return t
-            t = self._snap(window, bump)
+            t = self.snap(window, bump)
         return None
 
     def neighbours(self, sat: int, lo: int, hi: int) -> list[int]:
@@ -102,7 +127,7 @@ class Plan:
         key = (sat, h.worbit[window])
         self.orbit_power[key] = self.orbit_power.get(key, 0.0) + h.wpower[window]
         self.orbit_data[key] = self.orbit_data.get(key, 0.0) + h.wdata[window]
-        self.value += h.prio[task]
+        self.value += self.gain(task, start)
         self.count += 1
         if self._journal is not None:
             self._journal.append((task, -1, 0))
@@ -118,7 +143,7 @@ class Plan:
         key = (sat, h.worbit[window])
         self.orbit_power[key] -= h.wpower[window]
         self.orbit_data[key] -= h.wdata[window]
-        self.value -= h.prio[task]
+        self.value -= self.gain(task, start)
         self.count -= 1
         if self._journal is not None:
             self._journal.append((task, window, start))
@@ -151,6 +176,7 @@ class Plan:
         other.ends = [x[:] for x in self.ends]
         other.tasks = [x[:] for x in self.tasks]
         other.outages = [x[:] for x in self.outages]
+        other.arrival = dict(self.arrival)
         other.window, other.start = self.window[:], self.start[:]
         other.orbit_power, other.orbit_data = dict(self.orbit_power), dict(self.orbit_data)
         other.value, other.count = self.value, self.count
@@ -159,7 +185,7 @@ class Plan:
 
     # ---- internals -------------------------------------------------------
 
-    def _snap(self, window: int, t: int) -> int:
+    def snap(self, window: int, t: int) -> int:
         """Smallest allowed start >= t. Agile satellites may start on any step
         from the window start; non-agile ones only at the centred position."""
         h = self._h

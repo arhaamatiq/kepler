@@ -14,6 +14,7 @@ import random
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import cached_property
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -91,11 +92,21 @@ class Problem:
             worbit=self.win_orbit.tolist(),
             wpower=self.win_power.tolist(),
             wdata=[rate[w] * dur[wtask[w]] / MBIT_PER_GB for w in range(len(wtask))],
+            sat_windows=self._windows_by_satellite(),
             agile=self.sat_agile.tolist(),
             tau=self.sat_tau.tolist(),
             max_power=self.sat_max_power.tolist(),
             max_data=self.sat_max_data.tolist(),
         )
+
+    def _windows_by_satellite(self) -> list[tuple[list[int], list[int]]]:
+        """Per satellite: (window starts, window indices), both in start order."""
+        order = np.lexsort((self.win_start, self.win_sat))
+        bounds = np.searchsorted(self.win_sat[order], np.arange(self.n_sats + 1))
+        return [
+            (self.win_start[order[a:b]].tolist(), order[a:b].tolist())
+            for a, b in pairwise(bounds.tolist())
+        ]
 
     def save(self, path: str | Path) -> None:
         meta = {
