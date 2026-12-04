@@ -1,0 +1,69 @@
+[
+  {
+    "file": "schedules_single_shot_s.jsonl.gz",
+    "instances": [
+      "s20_dist0-t096h-12h-1000",
+      "s20_dist0-t096h-12h-500",
+      "s20_dist0-t096h-6h-1000",
+      "s20_dist0-t120h-12h-1000",
+      "s20_dist0-t120h-12h-500",
+      "s20_dist0-t120h-6h-1000",
+      "s20_dist0-t144h-12h-1000",
+      "s20_dist0-t144h-12h-500",
+      "s20_dist0-t144h-6h-1000",
+      "s20_dist1-t096h-12h-1000",
+      "s20_dist1-t096h-12h-500",
+      "s20_dist1-t096h-6h-1000",
+      "s20_dist1-t120h-12h-1000",
+      "s20_dist1-t120h-12h-500",
+      "s20_dist1-t120h-6h-1000",
+      "s20_dist1-t144h-12h-1000",
+      "s20_dist1-t144h-12h-500",
+      "s20_dist1-t144h-6h-1000"
+    ],
+    "schedules_checked": {
+      "alns_warm": 486,
+      "dnss": 486,
+      "greedy": 486,
+      "repair": 486
+    },
+    "schedules_total": 1944,
+    "violations": 0,
+    "largest_objective_gap": 1.000444171950221e-11,
+    "failures": []
+  },
+  {
+    "file": "schedules_rolling_s.jsonl.gz",
+    "instances": [
+      "s20_dist0-t096h-12h-1000",
+      "s20_dist0-t096h-12h-500",
+      "s20_dist0-t096h-6h-1000",
+      "s20_dist0-t120h-12h-1000",
+      "s20_dist0-t120h-12h-500",
+      "s20_dist0-t120h-6h-1000",
+      "s20_dist0-t144h-12h-1000",
+      "s20_dist0-t144h-12h-500",
+      "s20_dist0-t144h-6h-1000",
+      "s20_dist1-t096h-12h-1000",
+      "s20_dist1-t096h-12h-500",
+      "s20_dist1-t096h-6h-1000",
+      "s20_dist1-t120h-12h-1000",
+      "s20_dist1-t120h-12h-500",
+      "s20_dist1-t120h-6h-1000",
+      "s20_dist1-t144h-12h-1000",
+      "s20_dist1-t144h-12h-500",
+      "s20_dist1-t144h-6h-1000"
+    ],
+    "schedules_checked": {
+      "alns_warm_1s": 576,
+      "dnss": 576,
+      "greedy": 576,
+      "none": 576,
+      "repair": 576
+    },
+    "schedules_total": 2880,
+    "violations": 0,
+    "largest_objective_gap": 2.7284841053187847e-12,
+    "failures": []
+  }
+]

@@ -1,0 +1,39 @@
+[
+  {
+    "file": "schedules_single_shot_m.jsonl.gz",
+    "instances": [
+      "m100_seed2-t000h-12h-2000",
+      "m100_seed2-t000h-6h-2000",
+      "m100_seed2-t006h-6h-2000"
+    ],
+    "schedules_checked": {
+      "alns_warm": 81,
+      "dnss": 81,
+      "greedy": 81,
+      "repair": 81
+    },
+    "schedules_total": 324,
+    "violations": 0,
+    "largest_objective_gap": 5.4569682106375694e-12,
+    "failures": []
+  },
+  {
+    "file": "schedules_rolling_m.jsonl.gz",
+    "instances": [
+      "m100_seed2-t000h-12h-2000",
+      "m100_seed2-t000h-6h-2000",
+      "m100_seed2-t006h-6h-2000"
+    ],
+    "schedules_checked": {
+      "alns_warm_1s": 144,
+      "dnss": 144,
+      "greedy": 144,
+      "none": 144,
+      "repair": 144
+    },
+    "schedules_total": 720,
+    "violations": 0,
+    "largest_objective_gap": 3.637978807091713e-12,
+    "failures": []
+  }
+]
