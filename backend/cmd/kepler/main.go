@@ -18,12 +18,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/arhaamatiq/kepler/backend/internal/agent"
 	"github.com/arhaamatiq/kepler/backend/internal/api"
 	"github.com/arhaamatiq/kepler/backend/internal/bus"
 	"github.com/arhaamatiq/kepler/backend/internal/coordinator"
@@ -38,6 +40,7 @@ import (
 type config struct {
 	HTTPAddr      string
 	MCPAddr       string // agent tools; empty disables them
+	Agent         agentConfig
 	DSN           string
 	Brokers       []string
 	SolverAddr    string
@@ -49,6 +52,16 @@ type config struct {
 	InstanceID    string // static Kafka group membership; see bus.NewConsumer
 }
 
+// agentConfig describes the operator assistant. It is off unless ToolsURL is
+// set: the assistant has no tools of its own, only what the gateway at that
+// address lets it reach.
+type agentConfig struct {
+	ToolsURL string
+	Name     string
+	Model    string
+	Effort   string
+}
+
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -58,8 +71,14 @@ func env(key, fallback string) string {
 
 func loadConfig() (config, error) {
 	c := config{
-		HTTPAddr:   env("KEPLER_HTTP_ADDR", ":8080"),
-		MCPAddr:    os.Getenv("KEPLER_MCP_ADDR"),
+		HTTPAddr: env("KEPLER_HTTP_ADDR", ":8080"),
+		MCPAddr:  os.Getenv("KEPLER_MCP_ADDR"),
+		Agent: agentConfig{
+			ToolsURL: os.Getenv("KEPLER_AGENT_TOOLS_URL"),
+			Name:     env("KEPLER_AGENT_NAME", "operator-assistant"),
+			Model:    env("KEPLER_AGENT_MODEL", "claude-opus-5-5"),
+			Effort:   env("KEPLER_AGENT_EFFORT", "medium"),
+		},
 		DSN:        env("KEPLER_POSTGRES_DSN", "postgres://kepler:kepler@localhost:5432/kepler"),
 		Brokers:    strings.Split(env("KEPLER_KAFKA_BROKERS", "localhost:9092"), ","),
 		SolverAddr: env("KEPLER_SOLVER_ADDR", "localhost:50051"),
@@ -220,6 +239,16 @@ func serve(cfg config) error {
 		Scenarios: cfg.Scenarios, Origin: cfg.Origin,
 	}
 	server.Review = server.Proposals(sol)
+	if cfg.Agent.ToolsURL != "" {
+		// Credentials come from the environment (ANTHROPIC_API_KEY or a
+		// stored profile); a missing one surfaces on the first request.
+		model := anthropic.NewClient()
+		server.Agent = &agent.Agent{
+			Model: &model.Beta.Messages, ModelID: cfg.Agent.Model, Effort: cfg.Agent.Effort,
+			Connect: agent.Gateway(cfg.Agent.ToolsURL, cfg.Agent.Name, mcpserver.AgentHeader),
+		}
+		slog.Info("operator assistant enabled", "model", cfg.Agent.Model, "tools", cfg.Agent.ToolsURL)
+	}
 	httpServer := &http.Server{Addr: cfg.HTTPAddr, Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	// The agent's tools get a listener of their own so that it can be left
 	// unpublished: the only way in is meant to be the policy gateway.

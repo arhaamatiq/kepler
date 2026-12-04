@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	solverv1 "github.com/arhaamatiq/kepler/backend/gen/solverv1"
+	"github.com/arhaamatiq/kepler/backend/internal/agent"
 	"github.com/arhaamatiq/kepler/backend/internal/bus"
 	"github.com/arhaamatiq/kepler/backend/internal/event"
 	"github.com/arhaamatiq/kepler/backend/internal/obs"
@@ -39,6 +40,11 @@ type Server struct {
 	Scenarios []string
 	Origin    string // allowed CORS origin for the console; empty disables CORS
 	Review    *proposal.Service
+	Agent     *agent.Agent // nil when no assistant is configured
+
+	// asking bounds the assistant requests in flight: each holds a model
+	// call open for seconds.
+	asking chan struct{}
 
 	// ingest bounds the produces in flight. When it is full the server says
 	// so with 503 instead of queueing requests it cannot serve promptly.
@@ -47,6 +53,7 @@ type Server struct {
 
 func (s *Server) Handler() http.Handler {
 	s.ingest = make(chan struct{}, 256)
+	s.asking = make(chan struct{}, 8)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", s.ready)
@@ -64,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/scenarios/{id}/disruptions", s.postDisruption)
 	mux.HandleFunc("POST /v1/scenarios/{id}/telemetry", s.postTelemetry)
 	mux.HandleFunc("GET /v1/events/{event}", s.eventStatus)
+	mux.HandleFunc("GET /v1/agent", s.agentStatus)
+	mux.HandleFunc("POST /v1/scenarios/{id}/agent", s.askAgent)
 	mux.HandleFunc("GET /v1/scenarios/{id}/proposals", s.listProposals)
 	mux.HandleFunc("POST /v1/proposals/{proposal}/confirm", s.decideProposal(true))
 	mux.HandleFunc("POST /v1/proposals/{proposal}/reject", s.decideProposal(false))

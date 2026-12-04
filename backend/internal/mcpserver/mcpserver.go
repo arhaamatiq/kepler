@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -71,12 +72,13 @@ type Server struct {
 	index map[string]map[string]int32 // scenario -> task id -> index
 }
 
-// Handler serves the tools over streamable HTTP. Each request stands alone:
-// the tools keep no session state, so neither does the transport.
+// Handler serves the tools over streamable HTTP. The tools keep no state
+// between calls, but sessions are kept: the gateway in front groups an
+// agent's calls by session when it weighs one against those before it.
 func (s *Server) Handler() http.Handler {
 	server := s.MCP()
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+		&mcp.StreamableHTTPOptions{JSONResponse: true, SessionTimeout: 10 * time.Minute})
 }
 
 func (s *Server) MCP() *mcp.Server {

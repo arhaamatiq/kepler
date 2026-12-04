@@ -36,6 +36,8 @@ type Metrics struct {
 	IngestShed      prometheus.Counter // requests refused because ingest was saturated
 	TelemetryQueue  prometheus.Gauge
 	TelemetryStale  prometheus.Counter // reports superseded before a worker reached them
+	AgentRequests   *prometheus.CounterVec
+	AgentCalls      *prometheus.CounterVec // tool calls by the agent, including those the gateway blocked
 }
 
 func NewMetrics(reg prometheus.Registerer) *Metrics {
@@ -72,9 +74,14 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Name: "kepler_telemetry_queue_depth", Help: "Telemetry reports waiting for a worker."}),
 		TelemetryStale: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "kepler_telemetry_superseded_total", Help: "Telemetry reports replaced by a newer one before being stored."}),
+		AgentRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "kepler_agent_requests_total", Help: "Requests to the operator assistant, by how they ended."}, []string{"stop"}),
+		AgentCalls: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "kepler_agent_tool_calls_total", Help: "Tool calls the assistant made, by tool and outcome."}, []string{"tool", "outcome"}),
 	}
 	reg.MustRegister(m.Events, m.EndToEnd, m.Overhead, m.Solver, m.Stale, m.ConsumerLag, m.OutboxPublished,
-		m.OutboxBacklog, m.SSEClients, m.SSEDropped, m.SSEDelay, m.Ingest, m.IngestShed, m.TelemetryQueue, m.TelemetryStale)
+		m.OutboxBacklog, m.SSEClients, m.SSEDropped, m.SSEDelay, m.Ingest, m.IngestShed, m.TelemetryQueue, m.TelemetryStale,
+		m.AgentRequests, m.AgentCalls)
 	return m
 }
 
