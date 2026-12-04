@@ -48,6 +48,22 @@ def summarise(rows: list[dict]) -> dict:
                 sum(r["urgent_first_pass"] for r in rs) / max(1, sum(r["urgent"] for r in rs))
             ),
         }
+        if all("cpu_seconds" in r for r in rs):
+            # CPU time is what the method used; wall time is what it took on a
+            # machine doing other things. A share near 1 means it was not kept waiting.
+            out[method]["cpu_p50_ms"] = 1000 * pct([r["cpu_seconds"] for r in rs], 50)
+            out[method]["cpu_p95_ms"] = 1000 * pct([r["cpu_seconds"] for r in rs], 95)
+            out[method]["cpu_share_of_wall"] = float(
+                sum(r["cpu_seconds"] for r in rs) / sum(r["seconds"] for r in rs)
+            )
+        if all("objective_start" in r for r in rs):
+            kept = [r["objective"] / r["objective_start"] for r in rs if r["kind"] == "outage"]
+            if kept:
+                out[method]["value_of_plan_before_outage_mean"] = float(np.mean(kept))
+                out[method]["value_of_plan_before_outage_min"] = float(np.min(kept))
+            bound = [r["objective"] / r["reachable_value"] for r in rs]
+            out[method]["value_of_upper_bound_mean"] = float(np.mean(bound))
+            out[method]["value_of_upper_bound_min"] = float(np.min(bound))
     # Time warm ALNS needs to reach the repair's objective; never reaching it counts as the cap.
     t_equal = [
         c["alns_warm"]["time_to_repair_value"]
@@ -55,10 +71,11 @@ def summarise(rows: list[dict]) -> dict:
         else c["alns_warm"]["cap_s"]
         for c in cases
     ]
+    timed_out = np.array([c["alns_warm"]["time_to_repair_value"] is None for c in cases])
     out["alns_time_to_equal_value"] = {
         "p50_ms": 1000 * pct(t_equal, 50),
         "p95_ms": 1000 * pct(t_equal, 95),
-        "never_reached": sum(c["alns_warm"]["time_to_repair_value"] is None for c in cases),
+        "never_reached": int(timed_out.sum()),
     }
     # Per disruption: how many times longer ALNS took to get where the repair got.
     # Cases the greedy first step already settles are a tie by construction, so
@@ -75,6 +92,18 @@ def summarise(rows: list[dict]) -> dict:
         "contested_alns_faster_share": float(np.mean(slower[contested] < 1.0))
         if contested.any()
         else 0.0,
+        # Where ALNS ran out of time without reaching the repair's value, its
+        # cap stands in for a time that is really longer, so those ratios are
+        # lower bounds. A quantile is exact only if every such case lies above it.
+        "timed_out": int(timed_out.sum()),
+        "timed_out_share": float(timed_out.mean()),
+        "median_is_lower_bound": bool((timed_out & (slower <= pct(slower, 50))).any()),
+        "finished_median": pct(slower[~timed_out], 50),
+        "contested_timed_out": int((timed_out & contested).sum()),
+        "contested_median_is_lower_bound": bool(
+            (timed_out & contested & (slower <= pct(slower[contested], 50))).any()
+        ),
+        "contested_finished_median": pct(slower[contested & ~timed_out], 50),
     }
     timed = [c for c in cases if "objective_at_repair_time" in c["alns_warm"]]
     if timed:

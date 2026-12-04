@@ -10,10 +10,12 @@ JSONL file, one per (instance, disruption, method).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import gzip
 import json
 import random
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from kepler import eosbench, scenarios
@@ -21,7 +23,7 @@ from kepler.baselines.alns import ALNSConfig, alns
 from kepler.baselines.dnss import DNSSConfig, dnss
 from kepler.baselines.greedy import greedy_repair
 from kepler.baselines.mip import MIPConfig, resolve
-from kepler.dynamic import World, apply, violations
+from kepler.dynamic import Outage, World, apply, violations
 from kepler.episodes import (
     Disruption,
     first_feasible_pass,
@@ -54,15 +56,68 @@ def disruptions(world: World, pool: list[int], instance: str, seed: int) -> list
     return out
 
 
+def reachable_value(world: World) -> float:
+    """An upper bound on the value of any plan from here on.
+
+    Every known task is credited with its best remaining pass as if nothing
+    else were in the way: conflicts between tasks and orbit budgets are
+    ignored, outages and the clock are not. Observations already under way
+    count as flown. No feasible plan can be worth more.
+    """
+    plan, h, now = world.plan, world.problem.hot, world.now
+    total = 0.0
+    for task, known in enumerate(world.known):
+        if not known:
+            continue
+        if plan.scheduled(task) and plan.start[task] < now:
+            total += plan.gain(task, plan.start[task])
+            continue
+        best, d = 0.0, h.dur[task]
+        for w in range(h.ptr[task], h.ptr[task + 1]):
+            if w in plan.clouded:
+                continue
+            t, last = plan.snap(w, max(h.wstart[w], now)), h.wend[w] - d
+            while t <= last:
+                blocked = next((b for a, b in plan.outages[h.wsat[w]] if t < b and t + d > a), None)
+                if blocked is None:
+                    best = max(best, plan.gain(task, t))
+                    break
+                t = plan.snap(w, blocked)
+        total += best
+    return total
+
+
+def describe_event(d: Disruption) -> dict:
+    """The disruption as plain data, for whoever checks the schedules afterwards."""
+    if isinstance(d.event, Outage):
+        return {
+            "type": "outage",
+            "time": d.event.time,
+            "satellites": list(d.event.satellites),
+            "until": d.event.until,
+        }
+    return {"type": "urgent", "time": d.event.time, "tasks": list(d.event.tasks)}
+
+
 class Case:
     """One disruption applied to the initial plan, ready to hand to each method."""
 
-    def __init__(self, base: World, d: Disruption, spec: dict, seed: int, check: bool) -> None:
+    def __init__(
+        self,
+        base: World,
+        d: Disruption,
+        spec: dict,
+        seed: int,
+        check: bool,
+        keep: Callable[[dict], None] | None = None,
+    ) -> None:
         self.start = base.copy()
         self.pending = apply(self.start, d.event)
         self.before: Plan = self.start.plan.copy()
         self.first = first_feasible_pass(self.start, self.pending) if d.kind == "urgent" else {}
         self.check = check
+        self.keep = keep
+        self.event = describe_event(d)
         lost = self.pending if d.kind == "outage" else []
         gained = self.pending if d.kind == "urgent" else []
         self.common = {
@@ -75,16 +130,33 @@ class Case:
             "time": d.event.time,
             "pending": len(self.pending),
             "severity": severity(self.start, lost, gained),
-            "objective_before": self.before.value,
+            "objective_start": base.plan.value,  # before the disruption
+            "objective_before": self.before.value,  # as the disruption left it
+            "reachable_value": reachable_value(self.start),
         }
 
     def run(self, method: str, replan) -> tuple[dict, object]:
         """Time `replan(world, pending)` on a fresh copy and measure the outcome."""
         world = self.start.copy()
+        c0 = time.process_time()
         t0 = time.perf_counter()
         extra = replan(world, self.pending)
         seconds = time.perf_counter() - t0
-        return {**self.common, "method": method, **self._measure(world, seconds)}, extra
+        cpu = time.process_time() - c0
+        row = {**self.common, "method": method, **self._measure(world, seconds)}
+        row["cpu_seconds"] = cpu
+        if self.keep is not None:
+            keys = ("instance", "seed", "kind", "size", "permanent")
+            self.keep(
+                {
+                    **{k: self.common[k] for k in keys},
+                    "method": method,
+                    "event": self.event,
+                    "objective": world.plan.value,
+                    "assignments": world.plan.assignments(),
+                }
+            )
+        return row, extra
 
     def _measure(self, world: World, seconds: float) -> dict:
         plan, now = world.plan, world.now
@@ -108,19 +180,26 @@ class Case:
 
 
 def run_instance(
-    spec: dict, seeds: list[int], alns_cfg: ALNSConfig, check: bool, mip_s: float
+    spec: dict,
+    seeds: list[int],
+    alns_cfg: ALNSConfig,
+    check: bool,
+    mip_s: float,
+    keep: Callable[[dict], None] | None = None,
 ) -> Iterator[dict]:
     problem, pool = with_urgent_pool(scenarios.load(spec["id"]))
     base = initial_world(problem, pool)
+    if keep is not None:
+        keep({"instance": spec["id"], "base": base.plan.assignments()})
     for seed in seeds:
         for d in disruptions(base, pool, spec["id"], seed):
-            case = Case(base, d, spec, seed, check)
+            case = Case(base, d, spec, seed, check, keep)
 
             yield case.run("greedy", greedy_repair)[0]
             yield case.run("dnss", lambda w, p, seed=seed: dnss(w, p, DNSSConfig(seed=seed)))[0]
 
             row, stats = case.run("repair", lambda w, p: repair(w, p, RepairConfig()))
-            yield {**row, "depth": stats.depth, "moved": stats.moved}
+            yield {**row, "depth": stats.depth, "moved": stats.moved, "attempts": stats.attempts}
             reached, took = row["objective"], row["seconds"]
 
             # Warm-started ALNS gets at least 100x the repair's time; its trace
@@ -166,6 +245,11 @@ def main() -> None:
         default=0.0,
         help="also run the full re-solve, capped at this many seconds",
     )
+    ap.add_argument(
+        "--schedules",
+        type=Path,
+        help="also write every resulting schedule here (gzipped JSON lines), for kepler.bench.validate",
+    )
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
 
@@ -176,11 +260,21 @@ def main() -> None:
         and (not args.instances or s["id"] in args.instances)
     ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(args.out, "w") as f:
+    with contextlib.ExitStack() as stack:
+        f = stack.enter_context(open(args.out, "w"))
+        keep = None
+        if args.schedules:
+            kept = stack.enter_context(gzip.open(args.schedules, "wt"))
+
+            def keep(record: dict) -> None:
+                kept.write(json.dumps(record) + "\n")
+
         for spec in specs:
             started = time.perf_counter()
             n = 0
-            for row in run_instance(spec, args.seeds, ALNSConfig(), not args.no_check, args.mip):
+            for row in run_instance(
+                spec, args.seeds, ALNSConfig(), not args.no_check, args.mip, keep
+            ):
                 f.write(json.dumps(row) + "\n")
                 n += 1
             f.flush()
