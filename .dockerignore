@@ -1,0 +1,10 @@
+.git
+private
+data
+results
+docs
+**/.venv
+**/__pycache__
+**/node_modules
+third_party/eos-bench/docs
+third_party/eos-bench/utils

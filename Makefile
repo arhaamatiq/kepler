@@ -9,8 +9,9 @@ setup:
 	git submodule update --init
 	cd solver && uv sync --extra data --extra bench --extra dev
 
-# Tier S streams from Hugging Face in a few minutes. M takes hours of Orekit
-# time, L and XL longer; add them with TIERS="S M L XL".
+# Source scenarios are committed under scenarios/data. This rebuilds any that
+# are missing: tier S streams from Hugging Face in minutes, the generated
+# tiers take hours of Orekit time.
 data:
 	$(PY) -m kepler.scenarios --tier $(TIERS)
 
