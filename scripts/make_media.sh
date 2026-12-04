@@ -15,5 +15,4 @@ media=docs/media
   -vf "fps=6,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none" \
   docs/img/demo.gif
 rm -f $media/demo.webm
-cp $media/console.png docs/img/console.png
 ls -la $media docs/img/demo.gif docs/img/console.png

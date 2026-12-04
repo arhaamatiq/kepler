@@ -38,7 +38,7 @@ await busiest(); // fly to the busiest satellite in service, then lose it
 await wait(2500);
 await press("lose satellite");
 await wait(6000);
-await page.screenshot({ path: join(out, "console.png") });
+await page.screenshot({ path: join(out, "..", "img", "console.png") });
 
 await press("urgent request");
 await wait(5000);

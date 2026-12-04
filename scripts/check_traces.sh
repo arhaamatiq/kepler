@@ -14,14 +14,18 @@ curl -sf -X POST "$base/v1/scenarios/$scenario/disruptions" -H 'Content-Type: ap
   -d "{\"type\":\"outage\",\"time_s\":$((now + 30)),\"satellites\":[\"$satellite\"],\"until_s\":$((now + 90))}" >/dev/null
 
 sleep 5 # spans are exported in batches
-curl -sf "$jaeger/api/traces?service=kepler-backend&operation=replan&limit=5&lookback=5m" | python3 -c '
-import json, sys
-traces = json.load(sys.stdin)["data"]
+python3 - "$jaeger/api/traces?service=kepler-backend&operation=replan&limit=5&lookback=5m" <<'PY'
+import json
+import sys
+import urllib.request
+
+traces = json.load(urllib.request.urlopen(sys.argv[1]))["data"]
 assert traces, "no replan trace found in Jaeger"
 best = max(traces, key=lambda t: len(t["spans"]))
-services = sorted({best["processes"][s["processID"]]["serviceName"] for s in best["spans"]})
-print(f"trace {best[\"traceID\"]}: {len(best[\"spans\"])} spans across {services}")
+service = lambda span: best["processes"][span["processID"]]["serviceName"]
+services = sorted({service(s) for s in best["spans"]})
+print("trace", best["traceID"], "has", len(best["spans"]), "spans across", services)
 for span in sorted(best["spans"], key=lambda s: s["startTime"]):
-    print(f"  {best[\"processes\"][span[\"processID\"]][\"serviceName\"]:16} {span[\"operationName\"]:44} {span[\"duration\"] / 1000:8.2f} ms")
+    print("  %-16s %-46s %8.2f ms" % (service(span), span["operationName"], span["duration"] / 1000))
 assert {"kepler-backend", "kepler-solver"} <= set(services), "trace does not span both services"
-'
+PY
