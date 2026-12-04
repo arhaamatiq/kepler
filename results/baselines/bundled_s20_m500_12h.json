@@ -1,0 +1,89 @@
+{
+  "scenario": "Scenario_S1",
+  "satellites": 20,
+  "tasks": 500,
+  "windows": 4035,
+  "total_priority": 2865.0,
+  "cap_s": 900.0,
+  "runs": [
+    {
+      "algorithm": "profit_first",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 1.783,
+      "value": 2562.0,
+      "scheduled": 412,
+      "violations": 0
+    },
+    {
+      "algorithm": "completion_first",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 163.714,
+      "value": 2366.0,
+      "scheduled": 407,
+      "violations": 0
+    },
+    {
+      "algorithm": "timeliness_first",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 1.004,
+      "value": 2397.0,
+      "scheduled": 418,
+      "violations": 0
+    },
+    {
+      "algorithm": "balance_first",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 1.307,
+      "value": 2409.0,
+      "scheduled": 419,
+      "violations": 0
+    },
+    {
+      "algorithm": "alns",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 138.876,
+      "value": 2816.0,
+      "scheduled": 488,
+      "violations": 0
+    },
+    {
+      "algorithm": "sa",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 9.623,
+      "value": 2842.0,
+      "scheduled": 495,
+      "violations": 0
+    },
+    {
+      "algorithm": "ga",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 99.737,
+      "value": 2816.0,
+      "scheduled": 488,
+      "violations": 0
+    },
+    {
+      "algorithm": "aco",
+      "seed": 0,
+      "status": "ok",
+      "runtime_s": 25.8,
+      "value": 2816.0,
+      "scheduled": 488,
+      "violations": 0
+    },
+    {
+      "algorithm": "mip",
+      "seed": 0,
+      "status": "timeout",
+      "cap_s": 900.0,
+      "elapsed_s": 1155.2
+    }
+  ]
+}

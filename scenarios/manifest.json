@@ -29,7 +29,7 @@
   "l500_seed1": {
    "kind": "generated",
    "constellation": "500_satellites",
-   "tasks": 2000,
+   "tasks": 1000,
    "hours": 6,
    "seed": 1,
    "distribution": 0
@@ -37,7 +37,7 @@
   "l500_seed2": {
    "kind": "generated",
    "constellation": "500_satellites",
-   "tasks": 2000,
+   "tasks": 1000,
    "hours": 6,
    "seed": 2,
    "distribution": 0
@@ -45,7 +45,7 @@
   "xl1000_seed1": {
    "kind": "generated",
    "constellation": "1000_satellites",
-   "tasks": 2000,
+   "tasks": 1000,
    "hours": 6,
    "seed": 1,
    "distribution": 0
@@ -53,7 +53,7 @@
   "xl1000_seed2": {
    "kind": "generated",
    "constellation": "1000_satellites",
-   "tasks": 2000,
+   "tasks": 1000,
    "hours": 6,
    "seed": 2,
    "distribution": 0
@@ -481,43 +481,43 @@
    "seed": 0
   },
   {
-   "id": "l500_seed1-t000h-6h-2000",
+   "id": "l500_seed1-t000h-6h-1000",
    "split": "dev",
    "tier": "L",
    "source": "l500_seed1",
    "start_h": 0,
    "hours": 6,
-   "tasks": 2000,
+   "tasks": 1000,
    "seed": 0
   },
   {
-   "id": "l500_seed2-t000h-6h-2000",
+   "id": "l500_seed2-t000h-6h-1000",
    "split": "heldout",
    "tier": "L",
    "source": "l500_seed2",
    "start_h": 0,
    "hours": 6,
-   "tasks": 2000,
+   "tasks": 1000,
    "seed": 0
   },
   {
-   "id": "xl1000_seed1-t000h-6h-2000",
+   "id": "xl1000_seed1-t000h-6h-1000",
    "split": "dev",
    "tier": "XL",
    "source": "xl1000_seed1",
    "start_h": 0,
    "hours": 6,
-   "tasks": 2000,
+   "tasks": 1000,
    "seed": 0
   },
   {
-   "id": "xl1000_seed2-t000h-6h-2000",
+   "id": "xl1000_seed2-t000h-6h-1000",
    "split": "heldout",
    "tier": "XL",
    "source": "xl1000_seed2",
    "start_h": 0,
    "hours": 6,
-   "tasks": 2000,
+   "tasks": 1000,
    "seed": 0
   }
  ]

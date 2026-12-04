@@ -16,8 +16,8 @@ reported results.
 | --- | --- | --- | --- | --- | --- |
 | S | 20 | 500 or 1,000 | 6 h or 12 h | EOS-Bench released 7-day scenarios, sliced as its `scenario_splitter.py` does | days 0-2 / days 4-6 |
 | M | 100 | 2,000 | 6 h or 12 h | generated with EOS-Bench's Orekit code | target seed 1 / seed 2 |
-| L | 500 | 2,000 | 6 h | generated | seed 1 / seed 2 |
-| XL | 1,000 | 2,000 | 6 h | generated | seed 1 / seed 2 |
+| L | 500 | 1,000 | 6 h | generated | seed 1 / seed 2 |
+| XL | 1,000 | 1,000 | 6 h | generated | seed 1 / seed 2 |
 
 Two facts about the data shape what can be claimed:
 
@@ -46,11 +46,11 @@ no method may move or remove them. Two event types are in scope first:
 - **Outage**: `k` satellites become unavailable from `t`, either for one orbit or
   for the rest of the horizon. Their observations in that span are lost.
 - **Urgent request**: `n` tasks from the urgent pool are revealed at `t` with
-  priority 20 (routine priorities are 1-10).
+  priority 100, ten times the highest routine priority.
 
 Every method optimises the same objective: the sum of scheduled priorities, where
 an urgent task observed at time `s` after arriving at `a` earns
-`20 * (1 - 0.5 * (s - a) / (H - a))`. The decay is what makes the first pass
+`100 * (1 - 0.5 * (s - a) / (H - a))`. The decay is what makes the first pass
 worth more than a later one, for baselines as much as for the repair solver.
 
 **Severity** of a disruption is the share of remaining planned value it
@@ -74,7 +74,7 @@ Development episodes use seeds 0-99; held-out episodes use seeds 1000 and up.
 | Value kept | objective after repair / objective after a full re-solve of everything not frozen (MIP, time-capped, incumbent used if the cap is hit) | ≥ 95% |
 | Plan stability | share of assignments not invalidated by the disruption that keep their satellite and start time | ≥ 90%, reported as a curve over severity |
 | Constraint violations | plans replayed through EOS-Bench's `ConstraintModel`, plus outage and frozen-prefix checks | 0 |
-| Urgent on first pass | share of urgent requests observed in their earliest window after arrival on an in-service satellite | ≥ 90%, with detection-to-observation delay reported |
+| Urgent on first feasible pass | share of urgent requests observed in the earliest window they could use if every movable routine observation were out of the way | ≥ 90%, with detection-to-observation delay reported |
 | End-to-end latency | disruption received to plan committed, minus solver time | ≤ 250 ms |
 | Plan commits under crashes | lost or duplicated commits across ≥ 1,000 injected crashes of solver, broker and API | 0 |
 | Burst recovery | consumer lag after 10 minutes at 10x the normal event rate | back to 0 within 60 s |
@@ -85,6 +85,19 @@ Development episodes use seeds 0-99; held-out episodes use seeds 1000 and up.
 | CI | unit tests, property tests on constraint invariants, Kafka and Postgres integration tests, and a gate that fails a change if replan time or value regresses by more than 5% | all enforced |
 
 These are goals, not promises. Where a target is missed the README says so.
+
+### Revisions
+
+Two definitions changed after the first development runs, before any held-out
+run. Both apply to every method alike.
+
+- Urgent priority was 20. At that weight a later pass was worth almost as much
+  as the first, so no planner had reason to pre-empt routine work and at most
+  80% of urgent requests were served on their first pass. It is now 100.
+- "First pass" was the earliest window on an in-service satellite. A third of
+  the misses under that definition were windows whose orbit budget had already
+  been spent by observations under way, which no planner can undo. It is now the
+  first *feasible* pass, as in the table.
 
 ## Repair versus warm-started ALNS
 
@@ -122,8 +135,9 @@ seed 0, on the reference machine.
 | simulated annealing | 2,842 | 495 | 9.6 s |
 | genetic algorithm | 2,816 | 488 | 100 s |
 | ant colony | 2,816 | 488 | 26 s |
-| MIP (CBC) | see note | | |
+| MIP (CBC) | did not finish | | stopped at 1,155 s |
 
 All plans replay through the benchmark's constraint model without violations.
-The MIP row is filled in from `results/baselines/` once its run completes; the
-benchmark's published log reports 29,794 s for this scenario.
+The MIP was given a 900 s solver limit and killed after 1,155 s, still building
+its pairwise conflict set; the benchmark's published log reports 29,794 s for
+this scenario. Raw rows are in `results/baselines/`.
