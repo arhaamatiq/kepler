@@ -190,3 +190,31 @@ def sample_degradation(world: World, rng: random.Random, factor: float = 0.5) ->
     return Degradation(
         rng.randrange(int(0.1 * p.horizon), int(0.6 * p.horizon)), rng.randrange(p.n_sats), factor
     )
+
+
+def main() -> None:
+    """Build and cache the initial plan of every instance whose data is on disk."""
+    import argparse
+    import time
+
+    from kepler import scenarios
+
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument("--split", nargs="*", default=["dev", "heldout"])
+    ap.add_argument("--tier", nargs="*")
+    args = ap.parse_args()
+    for spec in scenarios.available():
+        if spec["split"] not in args.split or (args.tier and spec["tier"] not in args.tier):
+            continue
+        started = time.perf_counter()
+        problem, pool = with_urgent_pool(scenarios.load(spec["id"]))
+        world = initial_world(problem, pool)
+        print(
+            f"{spec['id']}: value {world.plan.value:.0f}, {world.plan.count} of "
+            f"{sum(world.known)} routine tasks, {time.perf_counter() - started:.0f} s",
+            flush=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

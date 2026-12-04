@@ -47,6 +47,9 @@ class RepairStats:
     dropped: list[int] = field(default_factory=list)  # tasks that lost their slot for good
     depth: int = 0  # deepest level that produced an accepted move
     attempts: int = 0
+    # evicted task -> the task that took its slot; this is what lets every
+    # change to the plan be explained afterwards
+    displaced_by: dict[int, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -79,6 +82,8 @@ def repair(world: World, pending: list[int], config: RepairConfig | None = None)
         if move is None:
             continue
         stats.depth = max(stats.depth, depth)
+        for evicted in move.evict:
+            stats.displaced_by[evicted] = task
         for evicted in _apply(world, task, move, vacated):
             if depth < cfg.max_depth:
                 queue.append((evicted, depth + 1))

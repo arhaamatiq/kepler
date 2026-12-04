@@ -110,6 +110,26 @@ def _windows_for_target(job: tuple[int, float, float, int]) -> list[tuple[int, i
     return out
 
 
+def compute_windows(
+    constellation: str, targets: list[tuple[float, float]], horizon: int, workers: int = 4
+) -> list[tuple[int, int, int, int, int]]:
+    """Windows of every (lat, lon) target over the constellation: (target, sat, start, end, orbit)."""
+    n_sats = len(_load_satellites(constellation))
+    jobs = [(i, lat, lon, horizon) for i, (lat, lon) in enumerate(targets)]
+    windows: list[tuple[int, int, int, int, int]] = []
+    started = time.perf_counter()
+    with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(constellation,)) as pool:
+        for done, found in enumerate(pool.map(_windows_for_target, jobs, chunksize=1), start=1):
+            windows.extend(found)
+            if done % max(1, len(jobs) // 20) == 0:
+                rate = done * n_sats / (time.perf_counter() - started)
+                print(
+                    f"  {done}/{len(jobs)} targets, {len(windows)} windows, {rate:.0f} pairs/s",
+                    flush=True,
+                )
+    return windows
+
+
 def generate(
     constellation: str,
     *,
@@ -132,30 +152,17 @@ def generate(
         {"id": mid, "lat": lat, "lon": lon, "priority": priority, "duration": int(req.duration)}
         for mid, (lat, lon, priority, req) in missions.items()
     ]
-    satellites = [s.to_dict() for s in _load_satellites(constellation)]
     horizon = int(hours * 3600)
-
-    jobs = [(i, t["lat"], t["lon"], horizon) for i, t in enumerate(tasks)]
-    windows: list[tuple[int, int, int, int, int]] = []
-    started = time.perf_counter()
-    with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(constellation,)) as pool:
-        for done, found in enumerate(pool.map(_windows_for_target, jobs, chunksize=1), start=1):
-            windows.extend(found)
-            if done % max(1, len(jobs) // 20) == 0:
-                rate = done * len(satellites) / (time.perf_counter() - started)
-                print(
-                    f"  {done}/{len(jobs)} targets, {len(windows)} windows, {rate:.0f} pairs/s",
-                    flush=True,
-                )
-
     return build_problem(
         scenario_id=f"gen_{constellation}_m{n_tasks}_{hours:g}h_dist{distribution}_seed{seed}",
         epoch=EPOCH.isoformat(),
         horizon=horizon,
         step=int(STEP_S),
-        satellites=satellites,
+        satellites=[s.to_dict() for s in _load_satellites(constellation)],
         tasks=tasks,
-        windows=windows,
+        windows=compute_windows(
+            constellation, [(t["lat"], t["lon"]) for t in tasks], horizon, workers
+        ),
     )
 
 
