@@ -130,3 +130,38 @@ def stability(before: Plan, after: Plan, now: int) -> float:
         total += 1
         kept += (after.window[task], after.start[task]) == (before.window[task], before.start[task])
     return kept / total if total else 1.0
+
+
+def sample_episode(
+    world: World, pool: list[int], seed: int, outages: int = 4, urgent: int = 12
+) -> list[Event]:
+    """A day in the life: outages and urgent requests spread over the horizon.
+
+    Outages take one or two satellites out for an orbit, except the last, which
+    is permanent. Urgent requests arrive one at a time, each chosen among pool
+    tasks that still have a window ahead at their arrival time.
+    """
+    p, h = world.problem, world.problem.hot
+    rng = random.Random(f"episode-{p.scenario_id}-{seed}")
+    lo, hi = int(0.05 * p.horizon), int(0.85 * p.horizon)
+
+    events: list[Event] = []
+    times = sorted(rng.randrange(lo, hi) for _ in range(outages))
+    for i, t in enumerate(times):
+        sats = tuple(sorted(rng.sample(range(p.n_sats), rng.choice((1, 2)))))
+        until = p.horizon if i == outages - 1 else min(p.horizon, t + ORBIT_S)
+        events.append(Outage(t, sats, until))
+
+    unused = set(pool)
+    for t in sorted(rng.randrange(lo, hi) for _ in range(urgent)):
+        eligible = sorted(
+            task
+            for task in unused
+            if any(h.wend[w] - h.dur[task] >= t for w in range(h.ptr[task], h.ptr[task + 1]))
+        )
+        if not eligible:
+            continue
+        task = rng.choice(eligible)
+        unused.discard(task)
+        events.append(UrgentRequest(t, (task,)))
+    return sorted(events, key=lambda e: (e.time, isinstance(e, UrgentRequest)))
