@@ -13,11 +13,14 @@ import argparse
 import json
 import random
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from kepler import eosbench, scenarios
 from kepler.baselines.alns import ALNSConfig, alns
+from kepler.baselines.dnss import DNSSConfig, dnss
 from kepler.baselines.greedy import greedy_repair
+from kepler.baselines.mip import MIPConfig, resolve
 from kepler.dynamic import World, apply, violations
 from kepler.episodes import (
     Disruption,
@@ -29,6 +32,7 @@ from kepler.episodes import (
     stability,
     with_urgent_pool,
 )
+from kepler.plan import Plan
 from kepler.repair import RepairConfig, repair
 
 OUTAGE_SHARES = (0.05, 0.10, 0.25)
@@ -50,86 +54,97 @@ def disruptions(world: World, pool: list[int], instance: str, seed: int) -> list
     return out
 
 
-def measure(
-    world: World, before, pending: list[int], first: dict, seconds: float, check: bool
-) -> dict:
-    """Outcome of one replan: objective, stability, urgent timeliness, validity."""
-    plan = world.plan
-    urgent = [t for t in pending if first.get(t) is not None]
-    hits, delays = 0, []
-    for t in urgent:
-        if plan.scheduled(t):
-            hits += plan.window[t] == first[t]
-            delays.append(plan.start[t] - plan.arrival[t])
-    row = {
-        "seconds": seconds,
-        "objective": plan.value,
-        "scheduled": plan.count,
-        "pending_placed": sum(plan.scheduled(t) for t in pending),
-        "stability": stability(before, plan, world.now),
-        "dropped": sum(not plan.scheduled(t) for t in before.tasks_after(world.now)),
-        "urgent": len(urgent),
-        "urgent_first_pass": hits,
-        "urgent_delay_s": delays,
-    }
-    if check:
-        row["violations"] = len(
-            eosbench.upstream_violations(world.problem, plan.assignments())
-        ) + len(violations(world, before))
-    return row
+class Case:
+    """One disruption applied to the initial plan, ready to hand to each method."""
+
+    def __init__(self, base: World, d: Disruption, spec: dict, seed: int, check: bool) -> None:
+        self.start = base.copy()
+        self.pending = apply(self.start, d.event)
+        self.before: Plan = self.start.plan.copy()
+        self.first = first_feasible_pass(self.start, self.pending) if d.kind == "urgent" else {}
+        self.check = check
+        lost = self.pending if d.kind == "outage" else []
+        gained = self.pending if d.kind == "urgent" else []
+        self.common = {
+            "instance": spec["id"],
+            "tier": spec["tier"],
+            "seed": seed,
+            "kind": d.kind,
+            "size": d.size,
+            "permanent": getattr(d.event, "until", 0) == base.problem.horizon,
+            "time": d.event.time,
+            "pending": len(self.pending),
+            "severity": severity(self.start, lost, gained),
+            "objective_before": self.before.value,
+        }
+
+    def run(self, method: str, replan) -> tuple[dict, object]:
+        """Time `replan(world, pending)` on a fresh copy and measure the outcome."""
+        world = self.start.copy()
+        t0 = time.perf_counter()
+        extra = replan(world, self.pending)
+        seconds = time.perf_counter() - t0
+        return {**self.common, "method": method, **self._measure(world, seconds)}, extra
+
+    def _measure(self, world: World, seconds: float) -> dict:
+        plan, now = world.plan, world.now
+        urgent = [t for t in self.pending if self.first.get(t) is not None]
+        served = [t for t in urgent if plan.scheduled(t)]
+        row = {
+            "seconds": seconds,
+            "objective": plan.value,
+            "scheduled": plan.count,
+            "pending_placed": sum(plan.scheduled(t) for t in self.pending),
+            "stability": stability(self.before, plan, now),
+            "dropped": sum(not plan.scheduled(t) for t in self.before.tasks_after(now)),
+            "urgent": len(urgent),
+            "urgent_first_pass": sum(plan.window[t] == self.first[t] for t in served),
+            "urgent_delay_s": [plan.start[t] - plan.arrival[t] for t in served],
+        }
+        if self.check:
+            replay = eosbench.upstream_violations(world.problem, plan.assignments())
+            row["violations"] = len(replay) + len(violations(world, self.before))
+        return row
 
 
 def run_instance(
-    spec: dict, seeds: list[int], repair_cfg: RepairConfig, alns_cfg: ALNSConfig, check: bool
-):
+    spec: dict, seeds: list[int], alns_cfg: ALNSConfig, check: bool, mip_s: float
+) -> Iterator[dict]:
     problem, pool = with_urgent_pool(scenarios.load(spec["id"]))
     base = initial_world(problem, pool)
     for seed in seeds:
         for d in disruptions(base, pool, spec["id"], seed):
-            start = base.copy()
-            pending = apply(start, d.event)
-            before = start.plan.copy()
-            first = first_feasible_pass(start, pending) if d.kind == "urgent" else {}
-            common = {
-                "instance": spec["id"], "tier": spec["tier"], "seed": seed, "kind": d.kind, "size": d.size,
-                "time": d.event.time, "pending": len(pending),
-                "permanent": getattr(d.event, "until", 0) == problem.horizon,
-                "severity": severity(start, pending if d.kind == "outage" else [], pending if d.kind == "urgent" else []),
-                "objective_before": before.value,
-            }  # fmt: skip
+            case = Case(base, d, spec, seed, check)
 
-            w = start.copy()
-            t0 = time.perf_counter()
-            greedy_repair(w, pending)
-            yield {
-                **common,
-                "method": "greedy",
-                **measure(w, before, pending, first, time.perf_counter() - t0, check),
-            }
+            yield case.run("greedy", greedy_repair)[0]
+            yield case.run("dnss", lambda w, p, seed=seed: dnss(w, p, DNSSConfig(seed=seed)))[0]
 
-            w = start.copy()
-            t0 = time.perf_counter()
-            stats = repair(w, pending, repair_cfg)
-            t_repair = time.perf_counter() - t0
-            row = measure(w, before, pending, first, t_repair, check)
-            v_repair = row["objective"]
-            yield {**common, "method": "repair", **row, "depth": stats.depth, "moved": stats.moved}
+            row, stats = case.run("repair", lambda w, p: repair(w, p, RepairConfig()))
+            yield {**row, "depth": stats.depth, "moved": stats.moved}
+            reached, took = row["objective"], row["seconds"]
 
             # Warm-started ALNS gets at least 100x the repair's time; its trace
-            # tells us when, if ever, it first matched the repair's objective.
-            w = start.copy()
-            cap = max(100 * t_repair, ALNS_MIN_CAP_S)
+            # says when, if ever, it first matched the repair's objective.
+            cap = max(100 * took, ALNS_MIN_CAP_S)
             cfg = ALNSConfig(
-                **{**alns_cfg.__dict__, "max_iterations": None, "time_limit_s": cap, "seed": seed}
+                **{**vars(alns_cfg), "max_iterations": None, "time_limit_s": cap, "seed": seed}
             )
-            t0 = time.perf_counter()
-            result = alns(w, pending, cfg)
-            row = measure(w, before, pending, first, time.perf_counter() - t0, check)
-            match = next((t for t, v in result.trace if v >= v_repair - 1e-6), None)
+            row, result = case.run("alns_warm", lambda w, p, cfg=cfg: alns(w, p, cfg))
+            match = next((t for t, v in result.trace if v >= reached - 1e-6), None)
+            thin = max(1, len(result.trace) // 40)
             yield {
-                **common, "method": "alns_warm", **row, "cap_s": cap, "iterations": result.iterations,
-                "time_to_repair_value": match, "trace": result.trace[:: max(1, len(result.trace) // 40)],
-            }  # fmt: skip
+                **row,
+                "cap_s": cap,
+                "iterations": result.iterations,
+                "time_to_repair_value": match,
+                "trace": result.trace[::thin],
+            }
+
+            if mip_s > 0:
+                row, solved = case.run(
+                    "mip", lambda w, p: resolve(w, p, MIPConfig(time_limit_s=mip_s))
+                )
+                yield {**row, "bound": solved.bound, "status": solved.status}
 
 
 def main() -> None:
@@ -139,6 +154,12 @@ def main() -> None:
     ap.add_argument("--instances", nargs="*")
     ap.add_argument("--seeds", nargs="+", type=int, default=[0])
     ap.add_argument("--no-check", action="store_true", help="skip constraint replay (faster)")
+    ap.add_argument(
+        "--mip",
+        type=float,
+        default=0.0,
+        help="also run the full re-solve, capped at this many seconds",
+    )
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
 
@@ -153,9 +174,7 @@ def main() -> None:
         for spec in specs:
             started = time.perf_counter()
             n = 0
-            for row in run_instance(
-                spec, args.seeds, RepairConfig(), ALNSConfig(), not args.no_check
-            ):
+            for row in run_instance(spec, args.seeds, ALNSConfig(), not args.no_check, args.mip):
                 f.write(json.dumps(row) + "\n")
                 n += 1
             f.flush()

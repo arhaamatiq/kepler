@@ -33,8 +33,10 @@ def pct(xs, q) -> float:
 def summarise(rows: list[dict]) -> dict:
     cases = [c for c in pair_up(rows) if {"repair", "alns_warm"} <= c.keys()]
     out: dict = {"disruptions": len(cases)}
-    for method in ("greedy", "repair", "alns_warm"):
+    for method in ("greedy", "dnss", "repair", "alns_warm", "mip"):
         rs = [c[method] for c in cases if method in c]
+        if not rs:
+            continue
         out[method] = {
             "p50_ms": 1000 * pct([r["seconds"] for r in rs], 50),
             "p95_ms": 1000 * pct([r["seconds"] for r in rs], 95),
@@ -64,6 +66,21 @@ def summarise(rows: list[dict]) -> dict:
         "min": float(np.min(ratio)),
         "ratio_of_means": out["repair"]["objective_mean"] / out["alns_warm"]["objective_mean"],
     }
+    solved = [c for c in cases if "mip" in c]
+    if solved:
+        kept = [c["repair"]["objective"] / c["mip"]["objective"] for c in solved]
+        speed = [c["mip"]["seconds"] / c["repair"]["seconds"] for c in solved]
+        bounded = [c for c in solved if np.isfinite(c["mip"]["bound"])]
+        out["repair_vs_full_resolve"] = {
+            "disruptions": len(solved),
+            "value_kept_mean": float(np.mean(kept)),
+            "value_kept_min": float(np.min(kept)),
+            "value_vs_bound_mean": float(
+                np.mean([c["repair"]["objective"] / c["mip"]["bound"] for c in bounded])
+            ),
+            "speedup_p05": pct(speed, 5),
+            "speedup_median": pct(speed, 50),
+        }
     out["passes"] = {
         "faster_at_equal_value": out["repair"]["p95_ms"]
         < out["alns_time_to_equal_value"]["p95_ms"],
