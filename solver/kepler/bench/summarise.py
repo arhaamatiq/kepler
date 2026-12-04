@@ -60,6 +60,22 @@ def summarise(rows: list[dict]) -> dict:
         "p95_ms": 1000 * pct(t_equal, 95),
         "never_reached": sum(c["alns_warm"]["time_to_repair_value"] is None for c in cases),
     }
+    # Per disruption: how many times longer ALNS took to get where the repair got.
+    # Cases the greedy first step already settles are a tie by construction, so
+    # the contested ones (where the repair had to move something) are also shown.
+    slower = np.array([t / c["repair"]["seconds"] for t, c in zip(t_equal, cases)])
+    contested = np.array([c["repair"].get("depth", 0) > 0 for c in cases])
+    out["alns_slowdown_at_equal_value"] = {
+        "median": pct(slower, 50),
+        "p05": pct(slower, 5),
+        "alns_faster_share": float(np.mean(slower < 1.0)),
+        "contested_cases": int(contested.sum()),
+        "contested_median": pct(slower[contested], 50),
+        "contested_p05": pct(slower[contested], 5),
+        "contested_alns_faster_share": float(np.mean(slower[contested] < 1.0))
+        if contested.any()
+        else 0.0,
+    }
     ratio = [c["repair"]["objective"] / c["alns_warm"]["objective"] for c in cases]
     out["repair_vs_alns_at_cap"] = {
         "mean": float(np.mean(ratio)),
