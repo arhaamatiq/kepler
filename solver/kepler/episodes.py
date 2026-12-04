@@ -54,7 +54,10 @@ def initial_world(
         for task, window, start in json.loads(cache.read_text()):
             world.plan.add(task, window, start)
         return world
-    alns(world, config=ALNSConfig(max_iterations=iterations, seed=seed))
+    # Offline planning keeps upstream's ALNS parameters; the tuned defaults are
+    # for warm starts and were chosen on plans built this way.
+    planner = ALNSConfig(max_iterations=iterations, seed=seed, neighbourhood=32, temperature=0.02)
+    alns(world, config=planner)
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(world.plan.assignments()))
     return world

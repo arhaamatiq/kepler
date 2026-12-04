@@ -46,7 +46,7 @@ def measure() -> dict:
     problem, pool = with_urgent_pool(eosbench.convert_scenario(SCENARIO))
     known = [t not in set(pool) for t in range(problem.n_tasks)]
     base = World(problem, Plan(problem), 0, known)
-    alns(base, config=ALNSConfig(max_iterations=300, seed=0))
+    alns(base, config=ALNSConfig(max_iterations=300, seed=0, neighbourhood=32, temperature=0.02))
 
     cases = []
     for seed in SEEDS:

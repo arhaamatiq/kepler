@@ -37,11 +37,13 @@ class ALNSConfig:
     time_limit_s: float | None = None
     removal_min: float = 0.05
     removal_max: float = 0.20
-    neighbourhood: int = 32  # cap on tasks removed per iteration
+    # neighbourhood and temperature are the best of a grid on development
+    # disruptions (results/dev/alns_tuning.json); upstream's are 32 and 0.02
+    neighbourhood: int = 16  # cap on tasks removed per iteration
     waiting_quota: int = 16  # waiting tasks offered alongside the removed ones
     segment: int = 20
     reaction: float = 0.2
-    temperature: float = 0.02
+    temperature: float = 0.0005
     cooling: float = 0.99
     seed: int = 0
     stop_at: float | None = None  # stop as soon as the objective reaches this

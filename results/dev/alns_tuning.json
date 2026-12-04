@@ -1,0 +1,186 @@
+{
+ "budget_s": 1.0,
+ "disruptions": 54,
+ "configs": [
+  {
+   "neighbourhood": 16,
+   "temperature": 0.0005,
+   "waiting_quota": 16,
+   "score": 0.9992104587866102
+  },
+  {
+   "neighbourhood": 16,
+   "temperature": 0.002,
+   "waiting_quota": 16,
+   "score": 0.9989190605524798
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.002,
+   "waiting_quota": 16,
+   "score": 0.9985431512097093
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.002,
+   "waiting_quota": 16,
+   "score": 0.9983252986494661
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.0005,
+   "waiting_quota": 16,
+   "score": 0.9981848948615905
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.0005,
+   "waiting_quota": 16,
+   "score": 0.9981283889477967
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.0005,
+   "waiting_quota": 16,
+   "score": 0.9980025993381405
+  },
+  {
+   "neighbourhood": 16,
+   "temperature": 0.02,
+   "waiting_quota": 16,
+   "score": 0.997978446170636
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.002,
+   "waiting_quota": 16,
+   "score": 0.9973583880909247
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.02,
+   "waiting_quota": 16,
+   "score": 0.9970606558090083
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.02,
+   "waiting_quota": 16,
+   "score": 0.9968847751927716
+  },
+  {
+   "neighbourhood": 16,
+   "temperature": 0.002,
+   "waiting_quota": 4,
+   "score": 0.995801965402166
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.02,
+   "waiting_quota": 16,
+   "score": 0.9955379493377606
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.002,
+   "waiting_quota": 16,
+   "score": 0.995227048452696
+  },
+  {
+   "neighbourhood": 16,
+   "temperature": 0.0005,
+   "waiting_quota": 4,
+   "score": 0.995203587210993
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.0005,
+   "waiting_quota": 16,
+   "score": 0.9951379736682656
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.0005,
+   "waiting_quota": 4,
+   "score": 0.9950274166630706
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.02,
+   "waiting_quota": 16,
+   "score": 0.9949602382559175
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.0005,
+   "waiting_quota": 4,
+   "score": 0.9947511222052308
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.0005,
+   "waiting_quota": 4,
+   "score": 0.9937337342130772
+  },
+  {
+   "neighbourhood": 16,
+   "temperature": 0.02,
+   "waiting_quota": 4,
+   "score": 0.9934867108152811
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.002,
+   "waiting_quota": 4,
+   "score": 0.9933551705060023
+  },
+  {
+   "neighbourhood": 8,
+   "temperature": 0.02,
+   "waiting_quota": 4,
+   "score": 0.9933029240177537
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.002,
+   "waiting_quota": 4,
+   "score": 0.992804246432246
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.002,
+   "waiting_quota": 4,
+   "score": 0.9927513068699113
+  },
+  {
+   "neighbourhood": 32,
+   "temperature": 0.02,
+   "waiting_quota": 4,
+   "score": 0.9921729062605326
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.0005,
+   "waiting_quota": 4,
+   "score": 0.9911787537429789
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.002,
+   "waiting_quota": 4,
+   "score": 0.9908101390352222
+  },
+  {
+   "neighbourhood": 4,
+   "temperature": 0.02,
+   "waiting_quota": 4,
+   "score": 0.9903918235699515
+  },
+  {
+   "neighbourhood": 64,
+   "temperature": 0.02,
+   "waiting_quota": 4,
+   "score": 0.9875294475325647
+  }
+ ]
+}
