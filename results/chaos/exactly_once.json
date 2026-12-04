@@ -1,0 +1,28 @@
+{
+  "scenario": "s20_dist1-t096h-12h-1000",
+  "duration_s": 1201.929353667,
+  "crashes": {
+    "backend": 800,
+    "broker": 20,
+    "solver": 180
+  },
+  "events_sent": 1562,
+  "resends_of_accepted_events": 79,
+  "post_retries": 11529,
+  "outcomes": {
+    "committed": 1446,
+    "rejected": 116
+  },
+  "lost_events": 0,
+  "unexpected_events": 0,
+  "plan_versions": 1446,
+  "version_gaps": 0,
+  "duplicate_commits": 0,
+  "audit_entries": 1562,
+  "audit_intact": true,
+  "versions_announced": 1446,
+  "announcements_repeated": 63,
+  "consumer_lag": 0,
+  "final_plan_valid": true,
+  "problems": null
+}
