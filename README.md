@@ -9,7 +9,12 @@ repairs only what a disruption touched, in milliseconds, never breaks a
 constraint, commits each new plan exactly once, and records why every
 observation moved.
 
-![Kepler console](docs/img/console.png)
+![The console repairing a plan after an urgent request and a satellite loss](docs/img/demo.gif)
+
+<sub>An urgent request arrives, then the busiest satellite is lost. Each time
+the plan is repaired and committed in well under a second, and the panel on the
+right lists every observation that moved and why. Full run:
+[docs/media/demo.mp4](docs/media/demo.mp4).</sub>
 
 It is built on [EOS-Bench](https://github.com/Ethan19YQ/EOS-Bench), a benchmark
 for Earth-observation scheduling, and judged by that benchmark's own constraint
@@ -96,6 +101,8 @@ audit entry, an outbox message and the Kafka offset in one Postgres
 transaction. After a crash it resumes from the offset in the database, not
 Kafka's. An event that arrives twice is recognised by its idempotency key. A
 result computed from a plan that has since moved is discarded and recomputed.
+
+![Console after a satellite loss](docs/img/console.png)
 
 **Audit.** Every handled event appends an entry, hash-chained to the one
 before it, holding the event, the diff and the stated reason for each change.
