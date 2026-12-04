@@ -1,0 +1,524 @@
+{
+ "sources": {
+  "s20_dist0": {
+   "kind": "eosbench",
+   "archive": "output_s20.7z",
+   "member": "Sats20_M1000_T7d_dist0"
+  },
+  "s20_dist1": {
+   "kind": "eosbench",
+   "archive": "output_s20.7z",
+   "member": "Sats20_M1000_T7d_dist1"
+  },
+  "m100_seed1": {
+   "kind": "generated",
+   "constellation": "100_satellites",
+   "tasks": 2000,
+   "hours": 12,
+   "seed": 1,
+   "distribution": 0
+  },
+  "m100_seed2": {
+   "kind": "generated",
+   "constellation": "100_satellites",
+   "tasks": 2000,
+   "hours": 12,
+   "seed": 2,
+   "distribution": 0
+  },
+  "l500_seed1": {
+   "kind": "generated",
+   "constellation": "500_satellites",
+   "tasks": 2000,
+   "hours": 6,
+   "seed": 1,
+   "distribution": 0
+  },
+  "l500_seed2": {
+   "kind": "generated",
+   "constellation": "500_satellites",
+   "tasks": 2000,
+   "hours": 6,
+   "seed": 2,
+   "distribution": 0
+  },
+  "xl1000_seed1": {
+   "kind": "generated",
+   "constellation": "1000_satellites",
+   "tasks": 2000,
+   "hours": 6,
+   "seed": 1,
+   "distribution": 0
+  },
+  "xl1000_seed2": {
+   "kind": "generated",
+   "constellation": "1000_satellites",
+   "tasks": 2000,
+   "hours": 6,
+   "seed": 2,
+   "distribution": 0
+  }
+ },
+ "instances": [
+  {
+   "id": "s20_dist0-t000h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist0-t024h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 24,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist0-t048h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 48,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist0-t096h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 96,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist0-t120h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 120,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist0-t144h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 144,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 144
+  },
+  {
+   "id": "s20_dist0-t000h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist0-t024h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 24,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist0-t048h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 48,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist0-t096h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 96,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist0-t120h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 120,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist0-t144h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 144,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 144
+  },
+  {
+   "id": "s20_dist0-t000h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist0-t024h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 24,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist0-t048h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 48,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist0-t096h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 96,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist0-t120h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 120,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist0-t144h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist0",
+   "start_h": 144,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 144
+  },
+  {
+   "id": "s20_dist1-t000h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist1-t024h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 24,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist1-t048h-12h-500",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 48,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist1-t096h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 96,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist1-t120h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 120,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist1-t144h-12h-500",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 144,
+   "hours": 12,
+   "tasks": 500,
+   "seed": 144
+  },
+  {
+   "id": "s20_dist1-t000h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist1-t024h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 24,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist1-t048h-12h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 48,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist1-t096h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 96,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist1-t120h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 120,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist1-t144h-12h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 144,
+   "hours": 12,
+   "tasks": 1000,
+   "seed": 144
+  },
+  {
+   "id": "s20_dist1-t000h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 0
+  },
+  {
+   "id": "s20_dist1-t024h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 24,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 24
+  },
+  {
+   "id": "s20_dist1-t048h-6h-1000",
+   "split": "dev",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 48,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 48
+  },
+  {
+   "id": "s20_dist1-t096h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 96,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 96
+  },
+  {
+   "id": "s20_dist1-t120h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 120,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 120
+  },
+  {
+   "id": "s20_dist1-t144h-6h-1000",
+   "split": "heldout",
+   "tier": "S",
+   "source": "s20_dist1",
+   "start_h": 144,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 144
+  },
+  {
+   "id": "m100_seed1-t000h-12h-2000",
+   "split": "dev",
+   "tier": "M",
+   "source": "m100_seed1",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "m100_seed1-t000h-6h-2000",
+   "split": "dev",
+   "tier": "M",
+   "source": "m100_seed1",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "m100_seed1-t006h-6h-2000",
+   "split": "dev",
+   "tier": "M",
+   "source": "m100_seed1",
+   "start_h": 6,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "m100_seed2-t000h-12h-2000",
+   "split": "heldout",
+   "tier": "M",
+   "source": "m100_seed2",
+   "start_h": 0,
+   "hours": 12,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "m100_seed2-t000h-6h-2000",
+   "split": "heldout",
+   "tier": "M",
+   "source": "m100_seed2",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "m100_seed2-t006h-6h-2000",
+   "split": "heldout",
+   "tier": "M",
+   "source": "m100_seed2",
+   "start_h": 6,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "l500_seed1-t000h-6h-2000",
+   "split": "dev",
+   "tier": "L",
+   "source": "l500_seed1",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "l500_seed2-t000h-6h-2000",
+   "split": "heldout",
+   "tier": "L",
+   "source": "l500_seed2",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "xl1000_seed1-t000h-6h-2000",
+   "split": "dev",
+   "tier": "XL",
+   "source": "xl1000_seed1",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  },
+  {
+   "id": "xl1000_seed2-t000h-6h-2000",
+   "split": "heldout",
+   "tier": "XL",
+   "source": "xl1000_seed2",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 2000,
+   "seed": 0
+  }
+ ]
+}

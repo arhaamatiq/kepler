@@ -1,0 +1,129 @@
+# Metrics
+
+The targets below were written down before the repair solver existed. The
+solver and every baseline are tuned only on the development split; all numbers
+reported in the README come from the held-out split, run once.
+
+Reference machine: Apple M1 Pro (8 cores, 16 GB), Python 3.12, one solver
+thread. Times are wall-clock.
+
+## Scenario sets
+
+`scenarios/manifest.json` lists every instance. Nothing outside it is used for
+reported results.
+
+| Tier | Satellites | Tasks | Horizon | Source | Dev / held-out |
+| --- | --- | --- | --- | --- | --- |
+| S | 20 | 500 or 1,000 | 6 h or 12 h | EOS-Bench released 7-day scenarios, sliced as its `scenario_splitter.py` does | days 0-2 / days 4-6 |
+| M | 100 | 2,000 | 6 h or 12 h | generated with EOS-Bench's Orekit code | target seed 1 / seed 2 |
+| L | 500 | 2,000 | 6 h | generated | seed 1 / seed 2 |
+| XL | 1,000 | 2,000 | 6 h | generated | seed 1 / seed 2 |
+
+Two facts about the data shape what can be claimed:
+
+- The released dataset has contended scenarios only up to 20 satellites. Its
+  50-200 satellite files carry 100 targets each, and nothing is released for 500
+  or 1,000 satellites, so M, L and XL are generated with the benchmark's own
+  visibility code (`kepler/data/generate.py`).
+- Load falls as the fleet grows. A greedy planner schedules 66-99% of
+  observable value on tier S depending on the slice, while EOS-Bench's published
+  results show every solver completing 98% of tasks at 500 satellites and 2,000
+  tasks. Value comparisons are therefore meaningful on S and M; on L and XL the
+  quantity of interest is replan latency, and value is expected to tie.
+
+Held-out S instances share no time interval with development instances. Held-out
+M/L/XL instances share no targets with development instances.
+
+## Disruption protocol
+
+Each instance sets aside 5% of its tasks (seeded) as an urgent pool that routine
+planning never sees. The initial plan is built once per instance by the same
+offline planner for every method.
+
+A disruption arrives at time `t`. Observations that started before `t` are frozen:
+no method may move or remove them. Two event types are in scope first:
+
+- **Outage**: `k` satellites become unavailable from `t`, either for one orbit or
+  for the rest of the horizon. Their observations in that span are lost.
+- **Urgent request**: `n` tasks from the urgent pool are revealed at `t` with
+  priority 20 (routine priorities are 1-10).
+
+Every method optimises the same objective: the sum of scheduled priorities, where
+an urgent task observed at time `s` after arriving at `a` earns
+`20 * (1 - 0.5 * (s - a) / (H - a))`. The decay is what makes the first pass
+worth more than a later one, for baselines as much as for the repair solver.
+
+**Severity** of a disruption is the share of remaining planned value it
+invalidates (outages) or adds (urgent requests).
+
+Two kinds of run:
+
+- *Single-shot*: one disruption applied to the initial plan. Used for replan
+  time, value and stability, swept across severity.
+- *Rolling*: a sequence of disruptions over the horizon, each method carrying its
+  own plan forward. Used for realised value at the end of the horizon and for
+  urgent-request timeliness.
+
+Development episodes use seeds 0-99; held-out episodes use seeds 1000 and up.
+
+## Targets
+
+| Metric | Definition | Target |
+| --- | --- | --- |
+| Replan time, p95 | solver wall time per disruption, single-shot | ≤ 250 ms on S and M, ≤ 1 s on L and XL; at least 10x faster than a full MIP re-solve; faster than warm-started ALNS at equal value (rule below) |
+| Value kept | objective after repair / objective after a full re-solve of everything not frozen (MIP, time-capped, incumbent used if the cap is hit) | ≥ 95% |
+| Plan stability | share of assignments not invalidated by the disruption that keep their satellite and start time | ≥ 90%, reported as a curve over severity |
+| Constraint violations | plans replayed through EOS-Bench's `ConstraintModel`, plus outage and frozen-prefix checks | 0 |
+| Urgent on first pass | share of urgent requests observed in their earliest window after arrival on an in-service satellite | ≥ 90%, with detection-to-observation delay reported |
+| End-to-end latency | disruption received to plan committed, minus solver time | ≤ 250 ms |
+| Plan commits under crashes | lost or duplicated commits across ≥ 1,000 injected crashes of solver, broker and API | 0 |
+| Burst recovery | consumer lag after 10 minutes at 10x the normal event rate | back to 0 within 60 s |
+| Audit coverage | plan changes that carry event, diff and reason in the audit log | 100% |
+| Console data age, p95 | time from commit to the change being visible in the console | < 1 s |
+| Operator agent accuracy | requests mapped to the correct action on a golden set of ≥ 200, including ambiguous and out-of-scope requests | ≥ 95% |
+| Out-of-policy agent actions executed | | 0 |
+| CI | unit tests, property tests on constraint invariants, Kafka and Postgres integration tests, and a gate that fails a change if replan time or value regresses by more than 5% | all enforced |
+
+These are goals, not promises. Where a target is missed the README says so.
+
+## Repair versus warm-started ALNS
+
+The application is only worth building around the repair solver if it beats the
+obvious alternative: ALNS restarted from the current plan. That baseline runs on
+the same indexed plan structure as the repair solver, so the comparison is
+between algorithms and not between data structures, and its parameters are tuned
+on the development split like the repair solver's.
+
+For each held-out single-shot disruption, let `v` be the objective the repair
+solver reaches in time `T`. Warm-started ALNS runs with a cap of
+`max(100 T, 2 s)`, and its *time to equal value* is the first moment its
+incumbent reaches `v`, or the cap if it never does.
+
+The repair solver passes if both hold on tiers S and M:
+
+1. its p95 replan time is below the p95 of ALNS's time to equal value, and
+2. its mean objective is at least 99% of what ALNS reaches at its cap.
+
+If either fails, work stops there and the result is reported as is.
+
+## Reference points
+
+EOS-Bench's own solvers, unmodified, on the 20-satellite, 500-task, 12-hour
+scenario bundled with the benchmark (total priority 2,865). One run each,
+seed 0, on the reference machine.
+
+| Solver | Value | Tasks scheduled | Runtime |
+| --- | --- | --- | --- |
+| profit-first heuristic | 2,562 | 412 | 1.8 s |
+| completion-first heuristic | 2,366 | 407 | 164 s |
+| timeliness-first heuristic | 2,397 | 418 | 1.0 s |
+| balance-first heuristic | 2,409 | 419 | 1.3 s |
+| ALNS (200 iterations) | 2,816 | 488 | 139 s |
+| simulated annealing | 2,842 | 495 | 9.6 s |
+| genetic algorithm | 2,816 | 488 | 100 s |
+| ant colony | 2,816 | 488 | 26 s |
+| MIP (CBC) | see note | | |
+
+All plans replay through the benchmark's constraint model without violations.
+The MIP row is filled in from `results/baselines/` once its run completes; the
+benchmark's published log reports 29,794 s for this scenario.
