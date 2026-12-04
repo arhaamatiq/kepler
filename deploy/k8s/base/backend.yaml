@@ -31,7 +31,7 @@ spec:
           env:
             - { name: KEPLER_POSTGRES_DSN, value: "postgres://kepler:kepler@postgres:5432/kepler" }
             - { name: KEPLER_KAFKA_BROKERS, value: "kafka-0.kafka:9092" }
-            - { name: KEPLER_SOLVER_ADDR, value: "dns:///solver:50051" }
+            - { name: KEPLER_SOLVER_ADDR, value: "solver:50051" }
             - name: KEPLER_SCENARIOS
               valueFrom: { configMapKeyRef: { name: kepler, key: scenario } }
             - name: KEPLER_INSTANCE_ID

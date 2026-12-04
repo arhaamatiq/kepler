@@ -99,6 +99,31 @@ run. Both apply to every method alike.
   been spent by observations under way, which no planner can undo. It is now the
   first *feasible* pass, as in the table.
 
+## Held-out results
+
+Tier S, 18 held-out instances. Raw rows are in `results/heldout/`; the summary
+is reproduced with `python -m kepler.bench.summarise`.
+
+| Metric | Result | Target | Met |
+| --- | --- | --- | --- |
+| Replan time, p95 (486 disruptions) | 48.7 ms (median 2.2 ms) | ≤ 250 ms | yes |
+| Faster than full MIP re-solve | 4,987x at the median, 400x at the 5th percentile (162 disruptions, MIP optimal on 158) | ≥ 10x | yes |
+| Value kept against full re-solve | 99.67% mean, 97.94% worst case; 99.65% of the proven bound | ≥ 95% | yes |
+| Faster than warm-started ALNS at equal value | p95 48.7 ms against 2,474 ms; ALNS never reached the value within its cap in 70 of 486 | rule below | yes |
+| Value against ALNS at its cap | 99.94% (ALNS ends 0.06% higher) | ≥ 99% | yes |
+| Plan stability | 97.0% mean, 93.6% mean in the most severe band; at or above 90% in 92.6% of disruptions | ≥ 90% | yes on average and in every severity band; 7.4% of disruptions fall below |
+| Constraint violations | 0 over 486 disruptions x 4 methods, and 36 rolling episodes | 0 | yes |
+| Urgent on first feasible pass | 97.5% single-shot, 96.4% over rolling episodes; median detection-to-observation 58 minutes on 20 satellites | ≥ 90% | yes |
+
+Rolling episodes (36, sixteen events each): the repair realises 4,548.6 against
+4,548.3 for ALNS given one second per event, 4,359.2 for the D-NSS-style
+baseline, 4,011.6 for greedy repair and 3,484.6 with no replanning. Repair p95
+is 3.3 ms per event.
+
+Not yet measured on held-out data: tiers M, L and XL. On tier M's development
+instances the repair and ALNS reach the same value and the repair is 87x
+faster on disruptions where something has to move.
+
 ## Repair versus warm-started ALNS
 
 The application is only worth building around the repair solver if it beats the
