@@ -72,6 +72,8 @@ services:
       KEPLER_SOLVER_ADDR: solver:50051
       KEPLER_SCENARIOS: *scenario
       KEPLER_INSTANCE_ID: backend-1
+      # Agent tools. Deliberately not published: see docker-compose.agent.yml.
+      KEPLER_MCP_ADDR: ":8090"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports: ["8080:8080"]
     healthcheck:

@@ -68,3 +68,20 @@ chaos:
 # Ten minutes at ten events a second against a freshly started stack.
 burst:
 	cd backend && go run ./cmd/burst -out ../results/burst/recovery.json
+
+# The operator assistant. agent-up needs ANTHROPIC_API_KEY and
+# AGENTGATE_JUDGE_API_KEY in .env; agent-eval calls the model a few hundred
+# times against a freshly started stack.
+.PHONY: golden agent-up agent-eval
+AGENT := docker compose -f docker-compose.yml -f docker-compose.agent.yml
+SET ?= heldout
+
+golden:
+	$(PY) -m kepler.bench.golden --out ../evals/agent
+
+agent-up:
+	$(AGENT) up -d --build
+
+agent-eval:
+	cd backend && go run ./cmd/agenteval -set ../evals/agent/$(SET).jsonl \
+		-out ../results/agent/$(SET).json

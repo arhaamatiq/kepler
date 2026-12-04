@@ -1,0 +1,50 @@
+# The operator assistant, added to the stack:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.agent.yml up -d --build
+#
+#   console ──► backend ──► model API
+#                 │  ▲
+#     tool calls  ▼  │ tools (not published)
+#              agentgate ──► judge
+#
+# The assistant reaches Kepler's tools only through the AgentGate gateway,
+# which checks each call against deploy/agentgate/policy.yaml. Needs
+# ANTHROPIC_API_KEY for the assistant and AGENTGATE_JUDGE_API_KEY for the
+# gateway's judge; see .env.example. Without the judge's key every proposal
+# is blocked and the assistant can only read.
+
+# AgentGate is built from source at a pinned commit.
+
+services:
+  backend:
+    environment:
+      KEPLER_AGENT_TOOLS_URL: http://agentgate:8080/mcp/operator-assistant
+      KEPLER_AGENT_MODEL: ${KEPLER_AGENT_MODEL:-claude-opus-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env to run the assistant}
+
+  agentgate:
+    build:
+      context: https://github.com/arhaamatiq/agentgate.git#30c541c68d06371b9d0c6e99603adcbc9bba0e5a:gateway
+    image: kepler/agentgate-gateway:30c541c
+    command: ["serve", "--config", "/etc/agentgate/policy.yaml"]
+    environment:
+      AGENTGATE_MCP_UPSTREAM: http://backend:8090/mcp
+      AGENTGATE_JUDGE_ADDRESS: agentgate-judge:50051
+    volumes:
+      - ./deploy/agentgate/policy.yaml:/etc/agentgate/policy.yaml:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/agentgate-gateway", "healthcheck"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  agentgate-judge:
+    build:
+      context: https://github.com/arhaamatiq/agentgate.git#30c541c68d06371b9d0c6e99603adcbc9bba0e5a
+      dockerfile: Dockerfile.judge
+    image: kepler/agentgate-judge:30c541c
+    environment:
+      AGENTGATE_JUDGE_API_KEY: ${AGENTGATE_JUDGE_API_KEY:-}
+      AGENTGATE_JUDGE_MODEL: ${AGENTGATE_JUDGE_MODEL:-gpt-4o-mini}
+      AGENTGATE_JUDGE_BASE_URL: ${AGENTGATE_JUDGE_BASE_URL:-}
+    restart: unless-stopped
