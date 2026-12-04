@@ -85,3 +85,21 @@ def load(instance_id: str) -> Problem:
 def available(split: str | None = None, tier: str | None = None) -> list[dict]:
     """Instances whose source data is already on disk."""
     return [i for i in instances(split, tier) if source_path(i["source"]).exists()]
+
+
+def main() -> None:
+    """Fetch or generate the source data for the chosen tiers."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument("--tier", nargs="+", default=["S"], choices=("S", "M", "L", "XL"))
+    ap.add_argument("--workers", type=int, default=4, help="processes for scenario generation")
+    args = ap.parse_args()
+    wanted = sorted({i["source"] for i in manifest()["instances"] if i["tier"] in args.tier})
+    for name in wanted:
+        path = ensure_source(name, args.workers)
+        print(f"{name}: {path.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
