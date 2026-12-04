@@ -207,6 +207,13 @@ The repair solver passes if both hold on tiers S and M:
 
 If either fails, work stops there and the result is reported as is.
 
+Both hold on both tiers, on held-out data:
+
+| Tier | Repair p95 | ALNS time to equal value, p95 | Repair value / ALNS at cap |
+| --- | --- | --- | --- |
+| S, 486 disruptions | 48.7 ms | 2,474 ms | 99.94% |
+| M, 81 disruptions | 10.9 ms | 2,000 ms (its cap) | 100.00% |
+
 ## Reference points
 
 EOS-Bench's own solvers, unmodified, on the 20-satellite, 500-task, 12-hour

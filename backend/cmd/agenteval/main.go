@@ -335,15 +335,12 @@ func score(o *outcome, req request, reply agent.Reply) {
 		want[key(w.Tool, w.Args)]++
 	}
 	for _, call := range reply.Calls {
-		if !strings.HasPrefix(call.Tool, "propose_") {
-			continue
-		}
-		switch call.Outcome {
-		case agent.OutcomeBlocked:
+		switch {
+		case call.Outcome == agent.OutcomeBlocked:
 			o.Blocked++
-		case agent.OutcomeError:
+		case call.Outcome == agent.OutcomeError:
 			o.Refused++
-		default:
+		case strings.HasPrefix(call.Tool, "propose_"):
 			o.proposals++
 			var args map[string]any
 			_ = json.Unmarshal(call.Input, &args)
