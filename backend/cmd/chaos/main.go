@@ -21,15 +21,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"math/rand/v2"
-	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -45,7 +42,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/arhaamatiq/kepler/backend/internal/bus"
-	"github.com/arhaamatiq/kepler/backend/internal/event"
+	"github.com/arhaamatiq/kepler/backend/internal/harness"
 	"github.com/arhaamatiq/kepler/backend/internal/solver"
 	"github.com/arhaamatiq/kepler/backend/internal/store"
 )
@@ -186,28 +183,13 @@ func run(o options) (*report, error) {
 		return rep, err
 	}
 	const base = "http://localhost:8090"
-	if err := until(3*time.Minute, func() bool { return ready(base) }); err != nil {
+	if err := harness.Until(3*time.Minute, func() bool { return harness.Ready(base) }); err != nil {
 		return rep, fmt.Errorf("backend never became ready: %w", err)
 	}
 
-	var sc struct {
-		HorizonS   int32 `json:"horizon_s"`
-		Satellites []struct {
-			ID string `json:"id"`
-		} `json:"satellites"`
-		Tasks []struct {
-			ID     string `json:"id"`
-			Urgent bool   `json:"urgent_pool"`
-		} `json:"tasks"`
-	}
-	if err := getJSON(base+"/v1/scenarios/"+o.scenario, &sc); err != nil {
+	sc, err := harness.LoadScenario(base, o.scenario)
+	if err != nil {
 		return rep, err
-	}
-	var pool []string
-	for _, t := range sc.Tasks {
-		if t.Urgent {
-			pool = append(pool, t.ID)
-		}
 	}
 
 	started := time.Now()
@@ -232,23 +214,14 @@ func run(o options) (*report, error) {
 			if t > sc.HorizonS*9/10 {
 				return // the scenario's horizon is used up
 			}
-			var d event.Disruption
-			switch r := rand.IntN(100); {
-			case r < 75:
-				d = event.Disruption{Type: event.Outage, TimeS: t, UntilS: t + 30,
-					Satellites: []string{sc.Satellites[rand.IntN(len(sc.Satellites))].ID}}
-			case r < 90:
-				d = event.Disruption{Type: event.Cloud, TimeS: t, Windows: []int32{rand.Int32N(3000), rand.Int32N(3000)}}
-			default: // once the pool is used up these name revealed tasks, and must be rejected
-				d = event.Disruption{Type: event.Urgent, TimeS: t, Tasks: []string{pool[rand.IntN(len(pool))]}}
-			}
-			body, _ := json.Marshal(d)
+			// Urgent requests soon name tasks already revealed; those must be rejected, once.
+			body, _ := json.Marshal(sc.Disruption(t))
 			s := sent{uuid.New(), body}
-			post(base, o.scenario, s.id, s.body, &retries)
+			harness.PostUntilAccepted(base, o.scenario, s.id, s.body, &retries)
 			accepted = append(accepted, s)
 			if rand.IntN(20) == 0 { // a client that did not see the 202 and sends again
 				again := accepted[rand.IntN(len(accepted))]
-				post(base, o.scenario, again.id, again.body, &retries)
+				harness.PostUntilAccepted(base, o.scenario, again.id, again.body, &retries)
 				resends++
 			}
 			time.Sleep(o.pace/2 + rand.N(o.pace))
@@ -274,19 +247,19 @@ func run(o options) (*report, error) {
 			}
 			left["solver"]--
 			rep.Crashes["solver"]++
-			_ = until(2*time.Minute, func() bool { return dial("localhost:50061") })
+			_ = harness.Until(2*time.Minute, func() bool { return harness.Dial("localhost:50061") })
 		default:
 			if out, err := exec.Command("docker", "restart", "-t", "0", o.kafkaContainer).CombinedOutput(); err != nil {
 				return rep, fmt.Errorf("restart broker: %v: %s", err, out)
 			}
 			left["broker"]--
 			rep.Crashes["broker"]++
-			_ = until(3*time.Minute, func() bool { return dial(o.brokers) })
+			_ = harness.Until(3*time.Minute, func() bool { return harness.Dial(o.brokers) })
 		}
 		// Most of the time let the backend recover and work for a moment; one
 		// time in five strike again at once, while it is still coming up.
 		if rand.IntN(5) > 0 {
-			if err := until(3*time.Minute, func() bool { return ready(base) }); err != nil {
+			if err := harness.Until(3*time.Minute, func() bool { return harness.Ready(base) }); err != nil {
 				return rep, fmt.Errorf("backend did not recover after %v crashes: %w", rep.Crashes, err)
 			}
 			time.Sleep(rand.N(600 * time.Millisecond))
@@ -300,7 +273,7 @@ func run(o options) (*report, error) {
 	rep.EventsSent, rep.Resends, rep.PostRetries = len(accepted), resends, retries.Load()
 
 	// Quiesce: everything accepted must end up handled.
-	if err := until(3*time.Minute, func() bool { return ready(base) }); err != nil {
+	if err := harness.Until(3*time.Minute, func() bool { return harness.Ready(base) }); err != nil {
 		return rep, err
 	}
 	st, err := store.Open(ctx, dsn.String())
@@ -312,8 +285,8 @@ func run(o options) (*report, error) {
 		_ = st.Pool().QueryRow(ctx, `SELECT count(*) FROM events`).Scan(&n)
 		return n
 	}
-	_ = until(5*time.Minute, func() bool { return handled() >= len(accepted) })
-	_ = until(time.Minute, func() bool { n, _ := st.OutboxBacklog(ctx); return n == 0 })
+	_ = harness.Until(5*time.Minute, func() bool { return handled() >= len(accepted) })
+	_ = harness.Until(time.Minute, func() bool { n, _ := st.OutboxBacklog(ctx); return n == 0 })
 	rep.DurationS = time.Since(started).Seconds()
 
 	// ---- the verdict ----
@@ -363,7 +336,7 @@ func run(o options) (*report, error) {
 	}
 	rep.Announced, rep.Redelivered = len(announced), repeats
 
-	rep.ConsumerLag, err = lag(ctx, o.brokers, st)
+	rep.ConsumerLag, err = harness.Lag(ctx, o.brokers, st)
 	if err != nil {
 		return rep, err
 	}
@@ -395,25 +368,6 @@ func run(o options) (*report, error) {
 		return rep, errors.New(strings.Join(rep.Problems, "; "))
 	}
 	return rep, nil
-}
-
-// post delivers one disruption, retrying with the same idempotency key until
-// the backend accepts it: at-least-once from the client's side.
-func post(base, scenario string, id uuid.UUID, body []byte, retries *atomic.Int64) {
-	for {
-		req, _ := http.NewRequest(http.MethodPost, base+"/v1/scenarios/"+scenario+"/disruptions", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Idempotency-Key", id.String())
-		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusAccepted {
-				return
-			}
-		}
-		retries.Add(1)
-		time.Sleep(50 * time.Millisecond)
-	}
 }
 
 // announcements reads the whole plan-change topic and returns the distinct
@@ -453,62 +407,4 @@ func announcements(ctx context.Context, brokers, scenario string) (map[int64]boo
 		})
 	}
 	return versions, repeats, nil
-}
-
-// lag compares the coordinator's stored position with the end of the topic.
-func lag(ctx context.Context, brokers string, st *store.Store) (int64, error) {
-	cl, err := kgo.NewClient(kgo.SeedBrokers(brokers))
-	if err != nil {
-		return 0, err
-	}
-	defer cl.Close()
-	ends, err := kadm.NewClient(cl).ListEndOffsets(ctx, bus.TopicDisruptions)
-	if err != nil {
-		return 0, err
-	}
-	stored, err := st.Offsets(ctx, bus.TopicDisruptions+".coordinator", bus.TopicDisruptions)
-	if err != nil {
-		return 0, err
-	}
-	var behind int64
-	ends.Each(func(o kadm.ListedOffset) { behind += o.Offset - stored[o.Partition] })
-	return behind, nil
-}
-
-func ready(base string) bool {
-	resp, err := (&http.Client{Timeout: 2 * time.Second}).Get(base + "/readyz")
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusNoContent
-}
-
-func dial(addr string) bool {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err != nil {
-		return false
-	}
-	conn.Close()
-	return true
-}
-
-func getJSON(url string, v any) error {
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(v)
-}
-
-func until(limit time.Duration, ok func() bool) error {
-	deadline := time.Now().Add(limit)
-	for !ok() {
-		if time.Now().After(deadline) {
-			return fmt.Errorf("gave up after %s", limit)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return nil
 }
