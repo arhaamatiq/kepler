@@ -1,7 +1,9 @@
 """Resolve the frozen scenario manifest into Problems.
 
 scenarios/manifest.json lists every instance used for development and for
-held-out reporting. Sources are fetched or generated on demand into data/.
+held-out reporting. Their source scenarios, in compact form, are committed
+under scenarios/data, so nothing has to be downloaded or regenerated to rerun
+a benchmark; fetching and generation remain available to rebuild them.
 """
 
 from __future__ import annotations
@@ -14,7 +16,8 @@ from kepler.problem import Problem, slice_problem
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "scenarios" / "manifest.json"
-DATA = ROOT / "data"
+SOURCES = ROOT / "scenarios" / "data"
+DATA = ROOT / "data"  # local caches, not committed
 
 
 @lru_cache(maxsize=1)
@@ -33,12 +36,12 @@ def instances(split: str | None = None, tier: str | None = None) -> list[dict]:
 def source_path(name: str) -> Path:
     src = manifest()["sources"][name]
     if src["kind"] == "eosbench":
-        return DATA / "eosbench" / f"{src['member']}.npz"
+        return SOURCES / f"{src['member']}.npz"
     stem = (
         f"gen_{src['constellation']}_m{src['tasks']}_{src['hours']:g}h"
         f"_dist{src['distribution']}_seed{src['seed']}"
     )
-    return DATA / "generated" / f"{stem}.npz"
+    return SOURCES / f"{stem}.npz"
 
 
 def ensure_source(name: str, workers: int = 4) -> Path:
