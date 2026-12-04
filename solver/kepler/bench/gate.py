@@ -6,10 +6,11 @@ by more than 5% or replan work rises by more than 5%.
 
 Replan time is gated through the thing it is made of: feasibility probes, the
 neighbour checks every placement attempt performs. The count is exact and
-repeatable, where wall time on a shared runner (or a busy laptop) moves by 20%
-between identical runs and would fail a 5% gate at random. Wall time is still
-checked, as a ratio to a calibration workload run in the same process, with a
-looser 25% bound to catch a change that makes each probe slower.
+repeatable, where wall time on a shared runner (or a busy laptop) was seen to
+move by 45% between identical runs and would fail a 5% gate at random. Wall
+time is still checked, as a ratio to a calibration workload run in the same
+process, but only against a 2x bound: enough to catch a change that makes each
+probe much slower without failing on noise.
 
     python -m kepler.bench.gate            # check against the baseline
     python -m kepler.bench.gate --update   # rewrite the baseline
@@ -36,7 +37,7 @@ from kepler.repair import repair
 BASELINE = Path(__file__).with_name("gate_baseline.json")
 SCENARIO = eosbench.UPSTREAM_DIR / "docs" / "Scenario_S1_Sats20_M500_T0.5d_dist0.json"
 TOLERANCE = 0.05
-WALL_TOLERANCE = 0.25
+WALL_TOLERANCE = 1.0
 SEEDS = (0, 1, 2)
 PASSES = 7
 
@@ -126,7 +127,7 @@ def main() -> None:
     if ratio is None:
         print(f"no wall-time baseline for {machine}; run with --update on this platform to add one")
     elif now["time_ratio"] > ratio * (1 + WALL_TOLERANCE):
-        failures.append(f"time ratio {now['time_ratio']} is more than 25% above {ratio}")
+        failures.append(f"time ratio {now['time_ratio']} is more than twice {ratio}")
     for line in failures:
         print(f"FAIL: {line}")
     sys.exit(1 if failures else 0)
