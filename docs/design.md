@@ -170,6 +170,119 @@ A comparison is only as good as its baseline, so:
   fixed time budget, independent of the repair solver;
 - the benchmark's own solvers are also run unmodified and reported.
 
+## Backend
+
+One Go process holds the API, the coordinator, the outbox relay, the stream
+hub and the telemetry workers. They scale together at this size, and one
+binary is one thing to deploy and reason about; nothing in the code stops them
+being split later, since they only meet at Kafka and Postgres.
+
+### Where the plan lives
+
+The plan of record is a row in Postgres. The solver is stateless: every
+request carries a snapshot of the plan and its surroundings (clock, outages,
+revealed tasks) and every reply carries the next one. The solver keeps only
+static scenario data.
+
+*Alternative:* let the solver hold the live plan in memory. Rejected: there
+would be two copies to keep in step, a solver crash would lose state the
+database then has to reconstruct, and solver replicas would stop being
+interchangeable.
+
+### Exactly-once plan commits
+
+Kafka delivers at least once, so "exactly once" has to be made where the
+effect lands. The coordinator commits, in a single Postgres transaction: the
+new plan, its version record, the audit entry, the outbox message and the
+offset of the record it consumed. On startup or rebalance the consumer takes
+its position from that table and ignores Kafka's committed offsets. A crash
+before the commit redoes the work from the same record; a crash after it
+resumes past the record. There is no window in which one happened without the
+other. The design follows the audit writer of AgentGate, an earlier project.
+
+Two more cases need their own guard:
+
+- *The same event twice at different offsets* (a client retry, a producer
+  retry). Every event carries an idempotency key, stored with a unique
+  constraint; a repeat finds its row and only advances the offset.
+- *A result for a plan that has moved.* The solver's reply names the version
+  it was computed from. The commit locks the plan row and compares; on a
+  mismatch nothing is written and the event is recomputed against the current
+  plan. With one coordinator per scenario this never fires. It exists for any
+  second writer, such as a slow optimiser improving the plan in the
+  background, whose result may arrive after a disruption has changed it.
+
+*Alternative:* Kafka transactions. They make consume-process-produce atomic
+within Kafka, but the effect here is a row in Postgres, which they cannot
+cover.
+
+An event the solver refuses (older than the plan's clock, naming an unknown
+satellite) is recorded as rejected, audited, and passed. Retrying it would
+block every event behind it for nothing. A solver or database failure is the
+opposite case: the record is retried with backoff and never skipped.
+
+### Announcing changes
+
+A committed plan change must be announced if and only if it happened, so the
+announcement is a row written in the same transaction (a transactional
+outbox) and a relay publishes it afterwards. The relay is woken by `NOTIFY`
+from the committing transaction, with a timer as a fallback. Delivery is at
+least once, and consumers drop any version at or below the last one they saw.
+
+*Alternative:* publish to Kafka right after the commit. Rejected: a crash
+between the two loses the announcement silently.
+
+### Streaming to the console
+
+Server-sent events, not WebSockets: the flow is one way, the browser
+reconnects by itself and sends the last version it saw, and the server
+replays what was missed from the database before switching to the live feed.
+Each client has a small buffer; one that falls behind is disconnected and
+catches up on reconnect, so a slow client cannot hold memory or delay others.
+
+### Backpressure
+
+- *Ingest* bounds the produces in flight and answers 503 with `Retry-After`
+  beyond that, instead of queueing work it cannot serve promptly.
+- *The coordinator* finishes each poll's records before polling again,
+  partitions in parallel and records within a partition in order, so a slow
+  solver slows fetching and lag shows up in Kafka, where it is visible.
+- *Telemetry* is coalesced: only the newest unprocessed report per satellite
+  is kept, so memory is bounded by fleet size whatever the arrival rate.
+  Telemetry describes current state; storing a report already superseded is
+  wasted work.
+
+### Restarts
+
+The coordinator joins its consumer group as a static member, named after its
+pod. A restarted process takes its partitions back at once. A dynamic member
+would wait for the dead one's session to time out first, which under repeated
+kills is the difference between sub-second and ten-second recovery.
+
+### Audit chain
+
+One chain per scenario; each entry's hash covers the previous hash, the
+scenario, the sequence number and the exact entry bytes. Triggers refuse
+`UPDATE`, `DELETE` and `TRUNCATE`. This detects edits, removals, reordering
+and truncation of the head by anyone who cannot rewrite every later hash. It
+does not stop a database superuser from dropping the triggers and rebuilding
+the whole chain; publishing signed checkpoints of the head elsewhere would,
+and is not done here.
+
+### Found by the tests
+
+Three defects surfaced while writing the integration and chaos tests, all in
+code that looked right:
+
+- Closing the Kafka client after an interrupted poll deadlocked, because
+  rebalances are blocked during a poll and closing waits for one. Shutdown
+  now uses the variant that releases the block.
+- Two processes starting together ran the schema's DDL concurrently and one
+  failed. Migration now takes an advisory lock.
+- A kill during `COMMIT` leaves the client with an error for a transaction
+  that did commit. Nothing in the pipeline depended on the client's view, but
+  the first version of the test did; progress is now read from the database.
+
 ## Testing
 
 - **Equivalence with the benchmark.** Fast feasibility rules against

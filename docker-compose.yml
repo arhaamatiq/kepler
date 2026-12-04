@@ -13,7 +13,7 @@
 
 name: kepler
 
-x-scenario: &scenario s20_dist1-t096h-12h-1000
+x-scenario: &scenario m100_seed1-t000h-12h-2000
 
 services:
   postgres:
@@ -58,7 +58,8 @@ services:
         DEMO_SCENARIO: *scenario
     image: kepler/solver:dev
     environment:
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
     ports: ["127.0.0.1:50051:50051"]
     restart: unless-stopped
 
@@ -70,8 +71,8 @@ services:
       KEPLER_KAFKA_BROKERS: kafka:9092
       KEPLER_SOLVER_ADDR: solver:50051
       KEPLER_SCENARIOS: *scenario
-      KEPLER_CORS_ORIGIN: http://localhost:5173
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      KEPLER_INSTANCE_ID: backend-1
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
     ports: ["8080:8080"]
     healthcheck:
       test: ["CMD", "/usr/local/bin/kepler", "healthcheck"]
@@ -83,3 +84,23 @@ services:
       kafka: { condition: service_healthy }
       solver: { condition: service_started }
     restart: unless-stopped
+
+  console:
+    build: ./console
+    image: kepler/console:dev
+    ports: ["5173:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  # Traces from both services: one disruption is one trace, from the HTTP
+  # request, across Kafka, through the solver and into the commit.
+  jaeger:
+    image: jaegertracing/jaeger:2.12.0
+    ports: ["16686:16686"]

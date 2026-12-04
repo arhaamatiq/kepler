@@ -37,3 +37,20 @@ reproduce: setup data test bench figures
 .PHONY: proto
 proto:
 	./scripts/gen_proto.sh
+
+# The whole stack on a local Kubernetes cluster (kind).
+.PHONY: images k8s-up k8s-smoke k8s-down
+images:
+	docker compose build solver backend console
+
+k8s-up: images
+	kind get clusters | grep -qx kepler || kind create cluster --name kepler
+	kind load docker-image --name kepler kepler/solver:dev kepler/backend:dev kepler/console:dev
+	kubectl --context kind-kepler apply -k deploy/k8s/overlays/kind
+	kubectl --context kind-kepler -n kepler rollout status statefulset/backend --timeout=600s
+
+k8s-smoke:
+	./scripts/k8s_smoke.sh
+
+k8s-down:
+	kind delete cluster --name kepler

@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: solver
+spec:
+  selector: { app: solver }
+  ports:
+    - { name: grpc, port: 50051 }
+    - { name: metrics, port: 9102 }
+---
+# Stateless: every request carries the plan it acts on, so replicas are
+# interchangeable and can be added or killed freely.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solver
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: solver }
+  template:
+    metadata:
+      labels: { app: solver }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9102"
+    spec:
+      containers:
+        - name: solver
+          image: kepler/solver:dev
+          args: ["--port", "50051", "--metrics-port", "9102", "--preload", "$(KEPLER_SCENARIO)"]
+          env:
+            - name: KEPLER_SCENARIO
+              valueFrom: { configMapKeyRef: { name: kepler, key: scenario } }
+          ports: [{ containerPort: 50051 }, { containerPort: 9102 }]
+          readinessProbe:
+            grpc: { port: 50051 }
+            periodSeconds: 3
+          livenessProbe:
+            grpc: { port: 50051 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 1Gi }
