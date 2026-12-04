@@ -50,7 +50,9 @@ export function FleetTable({ fleet, focus, onFocus }: { fleet: Fleet | null; foc
   );
 }
 
-const KIND_LABEL: Record<string, string> = { outage: "OUTAGE", urgent: "URGENT", cloud: "CLOUD", degradation: "DERATE" };
+const KIND_LABEL: Record<string, string> = {
+  outage: "OUTAGE", urgent: "URGENT", cloud: "CLOUD", degradation: "DERATE", priority: "PRIORITY",
+};
 
 // Every disruption that changed the plan, newest first.
 export function Feed({ changes, selected, onSelect }: { changes: PlanChange[]; selected: PlanChange | null; onSelect: (c: PlanChange) => void }) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, subscribe } from "./api";
+import { Assistant } from "./components/Assistant";
 import { Globe } from "./components/Globe";
 import { AuditTrail, Feed, FleetTable, PlanDiff } from "./components/Panels";
 import { clock, percentile, utc } from "./time";
@@ -21,7 +22,8 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(60);
   const [seconds, setSeconds] = useState(0);
-  const [tab, setTab] = useState<"diff" | "audit">("diff");
+  const [tab, setTab] = useState<"diff" | "audit" | "assistant">("diff");
+  const [assistant, setAssistant] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [ages, setAges] = useState<number[]>([]); // ms from commit to arrival here
   const id = scenario?.id;
@@ -43,6 +45,7 @@ export function App() {
       const [loaded, history] = await Promise.all([api.scenario(first.id), api.changes(first.id)]);
       setScenario(loaded);
       setChanges(history);
+      setAssistant((await api.assistant()).enabled);
       await refresh(first.id);
     })().catch((err) => setNotice(String(err)));
   }, [refresh]);
@@ -58,7 +61,8 @@ export function App() {
         setAges((prev) => [...prev.slice(-199), Date.now() - Date.parse(change.committed_at)]);
         setChanges((prev) => (prev.some((c) => c.version === change.version) ? prev : [...prev, change]));
         setSelected(change);
-        setTab("diff");
+        // Stay in the conversation if that is where the operator is working.
+        setTab((current) => (current === "assistant" ? current : "diff"));
         void refresh(id);
       },
       setLive,
@@ -152,8 +156,12 @@ export function App() {
             <h2>
               <button className={tab === "diff" ? "on" : ""} onClick={() => setTab("diff")}>Plan change{selected ? ` v${selected.version}` : ""}</button>
               <button className={tab === "audit" ? "on" : ""} onClick={() => setTab("audit")}>Audit trail</button>
+              {assistant && <button className={tab === "assistant" ? "on" : ""} onClick={() => setTab("assistant")}>Assistant</button>}
             </h2>
-            {tab === "diff" ? <PlanDiff change={selected} /> : <AuditTrail rows={audit} check={check} />}
+            {tab === "diff" && <PlanDiff change={selected} />}
+            {tab === "audit" && <AuditTrail rows={audit} check={check} />}
+            {/* Kept mounted so the conversation survives a look at the other tabs. */}
+            {assistant && <div className="tab-body" hidden={tab !== "assistant"}><Assistant scenario={scenario.id} version={plan.version} /></div>}
           </div>
         </aside>
       </main>

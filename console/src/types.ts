@@ -112,6 +112,42 @@ export interface AuditCheck {
   error?: string;
 }
 
+// A change the assistant asked for, waiting for (or past) a person's decision.
+export interface Proposal {
+  id: string;
+  scenario: string;
+  proposed_by: string;
+  reason: string;
+  base_version: number;
+  summary: string;
+  objective_before: number;
+  objective_after: number;
+  changes: Change[];
+  status: "pending" | "confirmed" | "rejected" | "expired";
+  decided_by?: string;
+  created_at: string;
+}
+
+export interface AgentCall {
+  tool: string;
+  input: unknown;
+  outcome: "ok" | "error" | "blocked";
+  output: string;
+  policy?: string;
+  proposal_id?: string;
+}
+
+export interface AgentReply {
+  text: string;
+  calls: AgentCall[];
+  stop: string;
+}
+
+export interface Turn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export type Disruption =
   | { type: "outage"; time_s: number; satellites: string[]; until_s?: number }
   | { type: "urgent"; time_s: number; tasks: string[] }
