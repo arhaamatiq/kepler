@@ -73,14 +73,14 @@ def time_vs_value(rows: list[dict], path: Path, title: str) -> None:
         mean_curve = np.nanmean(np.array(curves), axis=0)
     shown = ~np.isnan(mean_curve)
     ax.plot(grid[shown], mean_curve[shown], color=ORANGE, lw=2, solid_capstyle="round", zorder=3)
-    ax.annotate(LABELS["alns_warm"], (grid[shown][-1], mean_curve[shown][-1]), xytext=(8, -3),
-                textcoords="offset points", ha="left", color=INK, fontsize=9)  # fmt: skip
+    ax.annotate(LABELS["alns_warm"], (grid[shown][-1], mean_curve[shown][-1]), xytext=(0, -15),
+                textcoords="offset points", ha="right", color=INK, fontsize=9)  # fmt: skip
 
     for method, colour, offset in (
         ("greedy", GREY, (0, 9)),
         ("dnss", GREY, (0, 9)),
         ("repair", BLUE, (0, 9)),
-        ("mip", AQUA, (0, -17)),
+        ("mip", AQUA, (0, 9)),
     ):
         got = [c[method] for c in cases if method in c]
         if not got:
@@ -102,6 +102,8 @@ def time_vs_value(rows: list[dict], path: Path, title: str) -> None:
                     fontweight="bold" if method == "repair" else "normal")  # fmt: skip
 
     ax.set_xscale("log")
+    low, high = ax.get_ylim()
+    ax.set_ylim(low, high + 0.08 * (high - low))  # headroom for the label above the top point
     ax.set_title(title, loc="left", color=INK, fontsize=11, fontweight="bold")
     fig.text(0.125, 0.01, f"{len(cases)} disruptions. Dots: median time, mean value; bars: 5th-95th percentile of time.",
              color=MUTED, fontsize=8)  # fmt: skip
