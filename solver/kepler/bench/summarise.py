@@ -76,6 +76,15 @@ def summarise(rows: list[dict]) -> dict:
         if contested.any()
         else 0.0,
     }
+    timed = [c for c in cases if "objective_at_repair_time" in c["alns_warm"]]
+    if timed:
+        at_time = [
+            c["repair"]["objective"] / c["alns_warm"]["objective_at_repair_time"] for c in timed
+        ]
+        out["repair_vs_alns_at_equal_time"] = {
+            "mean": float(np.mean(at_time)),
+            "max": float(np.max(at_time)),
+        }
     ratio = [c["repair"]["objective"] / c["alns_warm"]["objective"] for c in cases]
     out["repair_vs_alns_at_cap"] = {
         "mean": float(np.mean(ratio)),

@@ -131,12 +131,18 @@ def run_instance(
             )
             row, result = case.run("alns_warm", lambda w, p, cfg=cfg: alns(w, p, cfg))
             match = next((t for t, v in result.trace if v >= reached - 1e-6), None)
+            # What ALNS held at the moment the repair finished; before its first
+            # incumbent that is the plan as the disruption left it.
+            by_then = [v for t, v in result.trace if t <= took]
             thin = max(1, len(result.trace) // 40)
             yield {
                 **row,
                 "cap_s": cap,
                 "iterations": result.iterations,
                 "time_to_repair_value": match,
+                "objective_at_repair_time": by_then[-1]
+                if by_then
+                else case.common["objective_before"],
                 "trace": result.trace[::thin],
             }
 
