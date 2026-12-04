@@ -44,8 +44,9 @@ class Change:
 def describe(problem: Problem, event: Event) -> str:
     if isinstance(event, Outage):
         sats = ", ".join(problem.sat_ids[s] for s in event.satellites)
-        span = "the rest of the horizon" if event.until >= problem.horizon else f"t={event.until} s"
-        return f"outage of {sats} until {span}"
+        if event.until >= problem.horizon:
+            return f"outage of {sats} for the rest of the horizon"
+        return f"outage of {sats} until t={event.until} s"
     if isinstance(event, UrgentRequest):
         return "urgent request " + ", ".join(problem.task_ids[t] for t in event.tasks)
     if isinstance(event, CloudReveal):

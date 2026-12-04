@@ -1,0 +1,79 @@
+{
+  "scenario": "m100_seed1-t000h-12h-2000",
+  "events": [
+    {
+      "id": "52be0bd0-463a-5326-b517-9e6dbf1ca425",
+      "event": {
+        "type": "outage",
+        "time_s": 1800,
+        "satellites": [
+          "Sa0101"
+        ]
+      }
+    },
+    {
+      "id": "db53c781-bedf-5095-954d-ae92cc7210f9",
+      "event": {
+        "type": "outage",
+        "time_s": 2400,
+        "satellites": [
+          "Sa0105"
+        ],
+        "until_s": 8100
+      }
+    },
+    {
+      "id": "44bde553-ade6-5a83-bc26-34a0cb98c895",
+      "event": {
+        "type": "degradation",
+        "time_s": 3000,
+        "satellite": "Sa0103",
+        "factor": 0.5
+      }
+    },
+    {
+      "id": "624bf519-7a0c-544f-b79e-cec99c54812e",
+      "event": {
+        "type": "urgent",
+        "time_s": 3600,
+        "tasks": [
+          "M041"
+        ]
+      }
+    },
+    {
+      "id": "fc71800b-4af8-5bd3-a9dd-d8101de87692",
+      "event": {
+        "type": "urgent",
+        "time_s": 4200,
+        "tasks": [
+          "M054"
+        ]
+      }
+    },
+    {
+      "id": "1aa7f3d6-0961-58f7-8779-2eb6daa9ce5c",
+      "event": {
+        "type": "outage",
+        "time_s": 4800,
+        "satellites": [
+          "Sa0201"
+        ],
+        "until_s": 10500
+      }
+    }
+  ],
+  "expect": {
+    "version": 6,
+    "now_s": 4800,
+    "changes": [
+      41,
+      13,
+      13,
+      2,
+      2,
+      14
+    ],
+    "observations": 1517
+  }
+}
