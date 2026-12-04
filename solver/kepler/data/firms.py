@@ -101,6 +101,52 @@ def select(
     return sorted(ranked, key=lambda d: (d.time, d.lat, d.lon))
 
 
+def attach(
+    problem, constellation: str, fires: list[Detection], workers: int = 4, duration: int = 10
+):
+    """Add fires to a generated scenario as urgent tasks.
+
+    Returns the extended Problem and one UrgentRequest per fire, timed at its
+    detection. Only meaningful for scenarios produced by kepler.data.generate
+    for the same constellation: the released dataset's windows come from an
+    unknown orbit epoch and would not line up with freshly computed ones.
+    """
+    from kepler.data.generate import compute_windows
+    from kepler.dynamic import UrgentRequest
+    from kepler.episodes import URGENT_PRIORITY
+    from kepler.problem import build_problem
+
+    epoch = datetime.fromisoformat(problem.epoch)
+    h = problem.hot
+    tasks = [
+        {"id": tid, "priority": h.prio[t], "duration": h.dur[t], "lat": float(problem.task_lat[t]),
+         "lon": float(problem.task_lon[t])}
+        for t, tid in enumerate(problem.task_ids)
+    ]  # fmt: skip
+    windows = [
+        (h.wtask[w], h.wsat[w], h.wstart[w], h.wend[w], h.worbit[w])
+        for w in range(problem.n_windows)
+    ]
+    first = len(tasks)
+    for i, fire in enumerate(fires):
+        tasks.append({"id": f"FIRE{i + 1:04d}", "priority": URGENT_PRIORITY, "duration": duration,
+                      "lat": fire.lat, "lon": fire.lon})  # fmt: skip
+    found = compute_windows(
+        constellation, [(f.lat, f.lon) for f in fires], problem.horizon, workers
+    )
+    windows += [(first + t, sat, start, end, orbit) for t, sat, start, end, orbit in found]
+
+    extended = build_problem(
+        scenario_id=f"{problem.scenario_id}+firms{len(fires)}", epoch=problem.epoch, horizon=problem.horizon,
+        step=problem.step, satellites=list(problem.satellites), tasks=tasks, windows=windows,
+    )  # fmt: skip
+    events = [
+        UrgentRequest(int((fire.time - epoch).total_seconds()), (first + i,))
+        for i, fire in enumerate(fires)
+    ]
+    return extended, events
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)

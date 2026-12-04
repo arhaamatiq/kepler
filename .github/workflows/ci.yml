@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  solver:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: solver
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra bench --extra dev
+      - name: lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: unit and property tests
+        run: uv run pytest -q -m "not slow"
+      - name: replan time and value gate
+        run: uv run python -m kepler.bench.gate

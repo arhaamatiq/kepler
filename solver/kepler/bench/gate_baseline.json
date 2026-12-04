@@ -1,0 +1,10 @@
+{
+  "disruptions": 27,
+  "objective": 79972.692423,
+  "violations": 0,
+  "probes": 2147,
+  "time_ratio": {
+    "Darwin-arm64": 0.2603
+  },
+  "repair_ms_per_disruption": 0.438
+}
