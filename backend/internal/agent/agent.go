@@ -166,7 +166,7 @@ func (a *Agent) Respond(ctx context.Context, scenario string, history []Turn) (*
 			case anthropic.BetaTextBlock:
 				text = append(text, b.Text)
 			case anthropic.BetaToolUseBlock:
-				call := invoke(ctx, tools, b.Name, json.RawMessage(b.JSON.Input.Raw()))
+				call := Invoke(ctx, tools, b.Name, json.RawMessage(b.JSON.Input.Raw()))
 				reply.Calls = append(reply.Calls, call)
 				results = append(results, anthropic.NewBetaToolResultBlock(b.ID, call.Output, call.Outcome != OutcomeOK))
 			}
@@ -222,9 +222,9 @@ func toolParams(tools []*mcp.Tool) []anthropic.BetaToolUnionParam {
 	return out
 }
 
-// invoke makes one tool call and classifies how it ended. Nothing here is an
+// Invoke makes one tool call and classifies how it ended. Nothing here is an
 // error to the caller: a refusal is information the model has to see.
-func invoke(ctx context.Context, tools Tools, name string, input json.RawMessage) Call {
+func Invoke(ctx context.Context, tools Tools, name string, input json.RawMessage) Call {
 	call := Call{Tool: name, Input: input, Outcome: OutcomeOK}
 	res, err := tools.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
 	if err != nil {

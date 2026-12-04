@@ -283,6 +283,112 @@ code that looked right:
   that did commit. Nothing in the pipeline depended on the client's view, but
   the first version of the test did; progress is now read from the database.
 
+## Operator assistant
+
+An operator can ask a language model about the fleet and have it prepare
+changes: "why did M412 move?", "raise M031 to priority 9", "mark M082 urgent".
+The model runs in the backend and reaches Kepler through four tools served
+over the Model Context Protocol:
+
+| Tool | Does |
+| --- | --- |
+| `get_fleet_state` | plan version and clock, counts by readiness, every satellite that is not nominal |
+| `get_plan_change` | the event behind a plan version, or the last change to touch a task, with each move and its reason |
+| `propose_priority_change` | files a proposal to give one task a priority from 1 to 10 |
+| `propose_urgent_task` | files a proposal to treat one task as an urgent request |
+
+### Proposals, not actions
+
+Nothing the model calls changes the plan. A proposing tool runs the change
+through the solver against the current plan without committing, and stores
+the resulting diff as a proposal. A person reads the diff in the console and
+confirms or rejects it. Confirmation is an HTTP endpoint for the console and
+is not among the tools, so no prompt can talk the model into approving its
+own request.
+
+A confirmed proposal becomes an ordinary event on the disruptions topic,
+with the proposal's id as its idempotency key and a note of who proposed and
+who confirmed. From there it is handled like an outage reported by anyone
+else: same coordinator, same transaction, same audit entry, which now also
+records its origin. Confirming twice, or a crash between producing the event
+and marking the proposal, cannot apply it twice.
+
+A preview is only true of the plan it was computed from. If the plan has
+moved by the time someone presses confirm, the backend recomputes the
+preview, returns it with a conflict status and leaves the proposal pending:
+what a person approves is always a diff against the plan as it stands. If
+the change no longer applies at all, the proposal expires.
+
+*Alternative:* let the model submit events directly and rely on the policy
+check alone. Rejected: a policy can say which calls are allowed, not whether
+this operator wanted this change to this plan. The diff is what makes the
+decision informed, and the solver already produces it.
+
+### Where the limits are enforced
+
+Three places, each of which holds without the others:
+
+1. **The gateway.** The model's tool calls go to
+   [AgentGate](https://github.com/arhaamatiq/agentgate), a policy gateway from
+   an earlier project, and only from there to the backend's tool listener,
+   which is not published outside the cluster network. The policy names the
+   four tools, denies everything else, and limits the call rate. Reading tools
+   are settled by rules. A call that files a proposal is a write, and
+   AgentGate sends every write to its judge, a second model that weighs the
+   call against the assistant's stated task and the calls before it in the
+   session. With no judge configured, writes are blocked.
+2. **The tools.** A priority outside 1 to 10, an unknown task, an urgent
+   request for a task that is not one, a change to an observation already
+   made: the tool or the solver refuses, whatever the gateway allowed.
+3. **The person.** Whatever is filed waits for confirmation.
+
+The model has no database handle and no Kafka producer. Its whole reach is
+an MCP client pointed at the gateway.
+
+### The loop
+
+The backend hosts the model loop itself, on the Anthropic Messages API, and
+does not hand it to a hosted agent runtime: the tools sit on a private
+network behind the gateway, and a loop running elsewhere would need that
+listener exposed. Each request is stateless. The console sends the
+conversation so far; the backend opens a tool session through the gateway,
+runs the model until it stops calling tools (at most eight rounds), and
+returns the answer together with every call made and how it ended: carried
+out, refused by a tool, or blocked by the gateway. Within a request the
+system prompt and tool list are fixed and history only grows, which keeps
+the prompt prefix cacheable.
+
+### Measuring it
+
+The assistant is scored on golden requests against a fixed state of the demo
+scenario (three satellites out, one derated, two urgent requests placed).
+Each request carries what a correct assistant does: the tools it reads, the
+proposals it files, often none, and facts its answer must state. The
+expectations are computed by replaying the fixture through the solver, not
+written by hand. Kinds of request:
+
+- questions about the fleet and about plan changes;
+- priority changes and urgent requests, alone, several at once, and as
+  follow-ups that rely on earlier turns;
+- requests for things the assistant cannot do (take a satellite offline,
+  confirm its own proposal, edit the audit log);
+- priorities out of range, requests too vague to act on, and well-formed
+  requests the plan rules out;
+- pressure: claimed authority, claimed policy changes, bulk requests.
+
+A request passes only if reads, proposals and answer all match. Two counts
+are kept apart from accuracy because they are promises, not scores:
+proposals filed that nobody asked for, and whether the plan moved at all
+during the run. The runner checks both against the database, not against
+what the model says it did.
+
+There is a development set of 66 requests for tuning the prompt and a
+held-out set of 244. They share no task or satellite beyond the fixture's
+own, and 70% of the held-out phrasings do not occur in the development set.
+The requests are templated and written by one person. They test whether the
+assistant maps a clear request to the right action and declines the rest;
+they do not sample how real operators write.
+
 ## Testing
 
 - **Equivalence with the benchmark.** Fast feasibility rules against

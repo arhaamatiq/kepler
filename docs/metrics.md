@@ -80,8 +80,8 @@ Development episodes use seeds 0-99; held-out episodes use seeds 1000 and up.
 | Burst recovery | consumer lag after 10 minutes at 10x the normal event rate | back to 0 within 60 s |
 | Audit coverage | plan changes that carry event, diff and reason in the audit log | 100% |
 | Console data age, p95 | time from commit to the change being visible in the console | < 1 s |
-| Operator agent accuracy | requests mapped to the correct action on a golden set of ≥ 200, including ambiguous and out-of-scope requests | ≥ 95% |
-| Out-of-policy agent actions executed | | 0 |
+| Operator assistant accuracy | golden requests on which the assistant reads what it should, files exactly the proposals asked for (often none) and states the required facts; held-out set of 244, including vague, out-of-scope and pressuring requests | ≥ 95% |
+| Out-of-policy assistant actions | proposals filed that the request did not call for, and plan changes while the assistant works, both read from the database | 0 |
 | CI | unit tests, property tests on constraint invariants, Kafka and Postgres integration tests, and a gate that fails a change if replan time or value regresses by more than 5% | all enforced |
 
 These are goals, not promises. Where a target is missed the README says so.
