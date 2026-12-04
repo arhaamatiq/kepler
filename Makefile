@@ -54,3 +54,17 @@ k8s-smoke:
 
 k8s-down:
 	kind delete cluster --name kepler
+
+# Reliability runs against real Kafka and Postgres (docker compose up -d postgres kafka).
+.PHONY: integration chaos burst
+integration:
+	cd backend && go test -race -tags integration -timeout 10m ./...
+
+# About 20 minutes: 1,000 SIGKILLs and broker restarts under a stream of events.
+chaos:
+	cd backend && go build -o bin/kepler ./cmd/kepler && \
+		go run ./cmd/chaos -out ../results/chaos/exactly_once.json
+
+# Ten minutes at ten events a second against a freshly started stack.
+burst:
+	cd backend && go run ./cmd/burst -out ../results/burst/recovery.json

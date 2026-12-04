@@ -12,6 +12,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,6 +50,10 @@ type report struct {
 	OutsideSolverMs struct {
 		P50, P95, P99 float64
 	} `json:"outside_solver_ms"`
+	StreamAgeMs struct {
+		P50, P95, P99 float64
+		Received      int
+	} `json:"commit_to_stream_client_ms"`
 	LagSamples []int64 `json:"lag_per_second"`
 }
 
@@ -112,6 +118,10 @@ func run(base, dsn, brokers, scenarioID string, rate float64, duration time.Dura
 		return rep, fmt.Errorf("scenario has %d s left, too little for %d events; restart the stack", room, total)
 	}
 	step := float64(room) / float64(total)
+
+	// A stream client, as the console is one: how old is a plan change by the
+	// time it arrives over server-sent events?
+	_, stopStream := streamAges(base, scenarioID)
 
 	var sent, accepted, shed, failed atomic.Int64
 	var wg sync.WaitGroup
@@ -185,10 +195,55 @@ func run(base, dsn, brokers, scenarioID string, rate float64, duration time.Dura
 	rep.EventToCommitMs.P50, rep.EventToCommitMs.P95, rep.EventToCommitMs.P99 = pct(whole, 50), pct(whole, 95), pct(whole, 99)
 	rep.EventToCommitMs.Max = pct(whole, 100)
 	rep.OutsideSolverMs.P50, rep.OutsideSolverMs.P95, rep.OutsideSolverMs.P99 = pct(outside, 50), pct(outside, 95), pct(outside, 99)
+	seen := stopStream()
+	rep.StreamAgeMs.Received = len(seen)
+	rep.StreamAgeMs.P50, rep.StreamAgeMs.P95, rep.StreamAgeMs.P99 = pct(seen, 50), pct(seen, 95), pct(seen, 99)
 	if rep.RecoveryS > 60 {
 		return rep, fmt.Errorf("lag took %.0f s to clear, over the 60 s target", rep.RecoveryS)
 	}
 	return rep, nil
+}
+
+// streamAges connects to the plan-change stream and records, for each change,
+// the time from its commit to its arrival here. The returned function stops
+// the client and yields the samples in milliseconds.
+func streamAges(base, scenario string) (*sync.Mutex, func() []float64) {
+	var mu sync.Mutex
+	var samples []float64
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/scenarios/"+scenario+"/stream", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return
+		}
+		defer resp.Body.Close()
+		lines := bufio.NewScanner(resp.Body)
+		lines.Buffer(make([]byte, 1<<20), 16<<20)
+		for lines.Scan() {
+			data, ok := strings.CutPrefix(lines.Text(), "data: ")
+			if !ok {
+				continue
+			}
+			var change struct {
+				CommittedAt time.Time `json:"committed_at"`
+			}
+			if json.Unmarshal([]byte(data), &change) == nil && !change.CommittedAt.IsZero() {
+				mu.Lock()
+				samples = append(samples, float64(time.Since(change.CommittedAt).Microseconds())/1000)
+				mu.Unlock()
+			}
+		}
+	}()
+	return &mu, func() []float64 {
+		cancel()
+		<-done
+		mu.Lock()
+		defer mu.Unlock()
+		return samples
+	}
 }
 
 func pct(xs []float64, q float64) float64 {
