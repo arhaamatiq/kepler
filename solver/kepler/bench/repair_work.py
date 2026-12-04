@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from kepler import scenarios
-from kepler.bench.single_shot import disruptions
+from kepler.bench.single_shot import OUTAGE_SHARES, URGENT_SIZES, disruptions
 from kepler.dynamic import World, apply
 from kepler.episodes import initial_world, with_urgent_pool
 from kepler.plan import Plan
@@ -124,7 +124,11 @@ def main() -> None:
         head = {"instance": spec["id"], "tier": spec["tier"]}
         rows.append({**head, "row": "instance", **load_of(base)})
         for seed in args.seeds:
-            for d in disruptions(base, pool, spec["id"], seed):
+            for d in disruptions(
+                base, pool, spec["id"], seed,
+                tuple(spec.get("outage_shares", OUTAGE_SHARES)),
+                tuple(spec.get("urgent_sizes", URGENT_SIZES)),
+            ):  # fmt: skip
                 start = base.copy()
                 pending = apply(start, d.event)
                 rows.append(

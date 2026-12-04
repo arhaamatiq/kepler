@@ -13,6 +13,7 @@ import argparse
 import contextlib
 import gzip
 import json
+import math
 import random
 import time
 from collections.abc import Callable, Iterator
@@ -42,13 +43,20 @@ URGENT_SIZES = (1, 5, 20)
 ALNS_MIN_CAP_S = 2.0
 
 
-def disruptions(world: World, pool: list[int], instance: str, seed: int) -> list[Disruption]:
+def disruptions(
+    world: World,
+    pool: list[int],
+    instance: str,
+    seed: int,
+    shares: tuple[float, ...] = OUTAGE_SHARES,
+    sizes: tuple[int, ...] = URGENT_SIZES,
+) -> list[Disruption]:
     out = []
-    for share in OUTAGE_SHARES:
+    for share in shares:
         for permanent in (False, True):
             rng = random.Random(f"{instance}|{seed}|outage|{share}|{permanent}")
             out.append(sample_outage(world, rng, share, permanent))
-    for n in URGENT_SIZES:
+    for n in sizes:
         rng = random.Random(f"{instance}|{seed}|urgent|{n}")
         d = sample_urgent(world, pool, rng, n)
         if d is not None:
@@ -191,8 +199,11 @@ def run_instance(
     base = initial_world(problem, pool)
     if keep is not None:
         keep({"instance": spec["id"], "base": base.plan.assignments()})
+    # An instance may ask for harsher disruptions than the default set.
+    shares = tuple(spec.get("outage_shares", OUTAGE_SHARES))
+    sizes = tuple(spec.get("urgent_sizes", URGENT_SIZES))
     for seed in seeds:
-        for d in disruptions(base, pool, spec["id"], seed):
+        for d in disruptions(base, pool, spec["id"], seed, shares, sizes):
             case = Case(base, d, spec, seed, check, keep)
 
             yield case.run("greedy", greedy_repair)[0]
@@ -204,7 +215,8 @@ def run_instance(
 
             # Warm-started ALNS gets at least 100x the repair's time; its trace
             # says when, if ever, it first matched the repair's objective.
-            cap = max(100 * took, ALNS_MIN_CAP_S)
+            # An instance may bound that allowance where 100x would run for minutes.
+            cap = min(max(100 * took, ALNS_MIN_CAP_S), spec.get("alns_cap_s", math.inf))
             cfg = ALNSConfig(
                 **{**vars(alns_cfg), "max_iterations": None, "time_limit_s": cap, "seed": seed}
             )

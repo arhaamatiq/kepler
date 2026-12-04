@@ -519,6 +519,56 @@
    "hours": 6,
    "tasks": 1000,
    "seed": 0
+  },
+  {
+   "id": "l500_seed2-t000h-6h-1000-scarce",
+   "split": "heldout",
+   "tier": "LS",
+   "source": "l500_seed2",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 0,
+   "scarce": {
+    "requests_per_site": 2,
+    "orbit_power_w": 50
+   },
+   "outage_shares": [
+    0.1,
+    0.25,
+    0.5
+   ],
+   "urgent_sizes": [
+    5,
+    20,
+    50
+   ],
+   "alns_cap_s": 30
+  },
+  {
+   "id": "xl1000_seed2-t000h-6h-1000-scarce",
+   "split": "heldout",
+   "tier": "XLS",
+   "source": "xl1000_seed2",
+   "start_h": 0,
+   "hours": 6,
+   "tasks": 1000,
+   "seed": 0,
+   "scarce": {
+    "requests_per_site": 4,
+    "orbit_power_w": 50
+   },
+   "outage_shares": [
+    0.1,
+    0.25,
+    0.5
+   ],
+   "urgent_sizes": [
+    5,
+    20,
+    50
+   ],
+   "alns_cap_s": 30
   }
  ]
 }
