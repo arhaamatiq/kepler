@@ -1,0 +1,19 @@
+[
+  {
+    "file": "schedules_single_shot_xl_mip.jsonl.gz",
+    "instances": [
+      "xl1000_seed2-t000h-6h-1000"
+    ],
+    "schedules_checked": {
+      "alns_warm": 90,
+      "dnss": 90,
+      "greedy": 90,
+      "mip": 90,
+      "repair": 90
+    },
+    "schedules_total": 450,
+    "violations": 0,
+    "largest_objective_gap": 2.7284841053187847e-12,
+    "failures": []
+  }
+]
