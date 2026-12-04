@@ -12,7 +12,7 @@ import random
 from dataclasses import dataclass
 
 from kepler.baselines.alns import ALNSConfig, alns
-from kepler.dynamic import Event, Outage, UrgentRequest, World
+from kepler.dynamic import CloudReveal, Degradation, Event, Outage, UrgentRequest, World
 from kepler.plan import Plan
 from kepler.problem import Problem
 from kepler.scenarios import DATA
@@ -165,3 +165,28 @@ def sample_episode(
         unused.discard(task)
         events.append(UrgentRequest(t, (task,)))
     return sorted(events, key=lambda e: (e.time, isinstance(e, UrgentRequest)))
+
+
+def cloud_events(
+    problem: Problem, fraction: float, seed: int, lead_s: int = 2700, batch_s: int = 900
+) -> list[CloudReveal]:
+    """Reveal EOS-Bench's cloud mask over time, as a forecast would.
+
+    Each clouded window becomes known `lead_s` before it opens; reveals are
+    grouped into one event per `batch_s`.
+    """
+    from kepler.eosbench import cloud_mask
+
+    h = problem.hot
+    batches: dict[int, list[int]] = {}
+    for w in cloud_mask(problem, fraction, seed):
+        known_at = max(0, h.wstart[w] - lead_s) // batch_s * batch_s
+        batches.setdefault(known_at, []).append(w)
+    return [CloudReveal(t, tuple(ws)) for t, ws in sorted(batches.items())]
+
+
+def sample_degradation(world: World, rng: random.Random, factor: float = 0.5) -> Degradation:
+    p = world.problem
+    return Degradation(
+        rng.randrange(int(0.1 * p.horizon), int(0.6 * p.horizon)), rng.randrange(p.n_sats), factor
+    )

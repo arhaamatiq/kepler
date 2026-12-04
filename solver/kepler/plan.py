@@ -31,6 +31,8 @@ class Plan:
         self.tasks: list[list[int]] = [[] for _ in range(n_sats)]
         self.outages: list[list[tuple[int, int]]] = [[] for _ in range(n_sats)]
         self.arrival: dict[int, int] = {}  # urgent task -> time it was revealed
+        self.clouded: set[int] = set()  # windows known to be under cloud
+        self.derated: dict[int, tuple[int, float]] = {}  # satellite -> (first orbit, budget factor)
         self.window: list[int] = [-1] * problem.n_tasks
         self.start: list[int] = [-1] * problem.n_tasks
         self.orbit_power: dict[tuple[int, int], float] = {}
@@ -59,8 +61,14 @@ class Plan:
         orbit = h.worbit[window]
         return [t for t in self.tasks[h.wsat[window]] if h.worbit[self.window[t]] == orbit]
 
-    def orbit_full(self, window: int) -> bool:
-        return not self._orbit_ok(window, self._h.wsat[window])
+    def caps(self, sat: int, orbit: int) -> tuple[float, float]:
+        """Power and data budget of one orbit; 0 means unlimited."""
+        h = self._h
+        power, data = h.max_power[sat], h.max_data[sat]
+        derated = self.derated.get(sat)
+        if derated is not None and orbit >= derated[0]:
+            return power * derated[1], data * derated[1]
+        return power, data
 
     def tasks_after(self, t: int) -> list[int]:
         """Scheduled tasks whose observation starts at or after `t`."""
@@ -73,7 +81,7 @@ class Plan:
     def fits(self, task: int, window: int, start: int) -> bool:
         """Whether `task` can be placed at `start` inside `window` right now."""
         h = self._h
-        if self.window[task] >= 0 or h.wtask[window] != task:
+        if self.window[task] >= 0 or h.wtask[window] != task or window in self.clouded:
             return False
         d = h.dur[task]
         if not h.wstart[window] <= start <= h.wend[window] - d or start != self.snap(window, start):
@@ -87,7 +95,7 @@ class Plan:
         sat = h.wsat[window]
         d = h.dur[task]
         last = h.wend[window] - d
-        if last < h.wstart[window] or not self._orbit_ok(window, sat):
+        if last < h.wstart[window] or window in self.clouded or not self._orbit_ok(window, sat):
             return None
         if not h.agile[sat]:
             t = self.snap(window, h.wstart[window])
@@ -177,6 +185,7 @@ class Plan:
         other.tasks = [x[:] for x in self.tasks]
         other.outages = [x[:] for x in self.outages]
         other.arrival = dict(self.arrival)
+        other.clouded, other.derated = set(self.clouded), dict(self.derated)
         other.window, other.start = self.window[:], self.start[:]
         other.orbit_power, other.orbit_data = dict(self.orbit_power), dict(self.orbit_data)
         other.value, other.count = self.value, self.count
@@ -214,8 +223,7 @@ class Plan:
     def _orbit_ok(self, window: int, sat: int) -> bool:
         h = self._h
         key = (sat, h.worbit[window])
-        cap = h.max_power[sat]
-        if cap > 0 and self.orbit_power.get(key, 0.0) + h.wpower[window] - cap > _EPS:
+        power, data = self.caps(*key)
+        if power > 0 and self.orbit_power.get(key, 0.0) + h.wpower[window] - power > _EPS:
             return False
-        cap = h.max_data[sat]
-        return not (cap > 0 and self.orbit_data.get(key, 0.0) + h.wdata[window] - cap > _EPS)
+        return not (data > 0 and self.orbit_data.get(key, 0.0) + h.wdata[window] - data > _EPS)

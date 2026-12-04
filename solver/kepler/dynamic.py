@@ -7,6 +7,7 @@ an event updates the world and returns the tasks that now need a slot.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass, field
 
 from kepler.plan import Plan
@@ -30,7 +31,25 @@ class UrgentRequest:
     tasks: tuple[int, ...]
 
 
-Event = Outage | UrgentRequest
+@dataclass(frozen=True)
+class CloudReveal:
+    """Windows now known to be under cloud; observing through them yields nothing."""
+
+    time: int
+    windows: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Degradation:
+    """A satellite's per-orbit power and storage budgets are scaled by `factor`
+    from the orbit it is in at `time` onwards."""
+
+    time: int
+    satellite: int
+    factor: float
+
+
+Event = Outage | UrgentRequest | CloudReveal | Degradation
 
 
 @dataclass
@@ -61,6 +80,16 @@ def apply(world: World, event: Event) -> list[int]:
             plan.arrival[task] = event.time
         return list(event.tasks)
 
+    if isinstance(event, CloudReveal):
+        plan.clouded.update(event.windows)
+        lost = [t for t in plan.tasks_after(event.time) if plan.window[t] in plan.clouded]
+        for task in lost:
+            plan.remove(task)
+        return lost
+
+    if isinstance(event, Degradation):
+        return _derate(world, event)
+
     lost = []
     for sat in event.satellites:
         plan.outages[sat].append((event.time, event.until))
@@ -69,6 +98,44 @@ def apply(world: World, event: Event) -> list[int]:
             if start < event.until and start + h.dur[task] > event.time:
                 plan.remove(task)
                 lost.append(task)
+    return lost
+
+
+def current_orbit(world: World, sat: int, time: int) -> int:
+    """Orbit number `sat` is in at `time`, read off its visibility windows."""
+    starts, windows = world.problem.hot.sat_windows[sat]
+    if not windows:
+        return 0
+    i = max(0, bisect_right(starts, time) - 1)
+    return world.problem.hot.worbit[windows[i]]
+
+
+def _derate(world: World, event: Degradation) -> list[int]:
+    """Shrink a satellite's orbit budgets and shed what no longer fits.
+
+    Observations already under way stand. Among the rest of an over-budget
+    orbit the least valuable go first; they are returned for replanning.
+    """
+    plan, h = world.plan, world.problem.hot
+    sat = event.satellite
+    plan.derated[sat] = (current_orbit(world, sat, event.time), event.factor)
+    by_orbit: dict[int, list[int]] = {}
+    for task in plan.tasks[sat]:
+        by_orbit.setdefault(h.worbit[plan.window[task]], []).append(task)
+    lost = []
+    for orbit, members in by_orbit.items():
+        power_cap, data_cap = plan.caps(sat, orbit)
+        movable = sorted(
+            (t for t in members if plan.start[t] >= event.time),
+            key=lambda t: -plan.gain(t, plan.start[t]),
+        )
+        while movable and (
+            (power_cap > 0 and plan.orbit_power[(sat, orbit)] - power_cap > 1e-9)
+            or (data_cap > 0 and plan.orbit_data[(sat, orbit)] - data_cap > 1e-9)
+        ):
+            task = movable.pop()
+            plan.remove(task)
+            lost.append(task)
     return lost
 
 
@@ -89,6 +156,20 @@ def violations(world: World, before: Plan | None = None) -> list[str]:
         for a, b in plan.outages[h.wsat[window]]:
             if start < b and start + h.dur[task] > a:
                 out.append(f"{name}: observed during an outage")
+        if window in plan.clouded and start >= world.now:
+            out.append(f"{name}: scheduled into a window known to be clouded")
+    for sat, (first_orbit, _) in plan.derated.items():
+        usage: dict[int, list[int]] = {}
+        for task in plan.tasks[sat]:
+            usage.setdefault(h.worbit[plan.window[task]], []).append(task)
+        for orbit, members in usage.items():
+            if orbit < first_orbit or all(plan.start[t] < world.now for t in members):
+                continue  # nothing here could still be changed
+            power_cap, data_cap = plan.caps(sat, orbit)
+            if (power_cap > 0 and plan.orbit_power[(sat, orbit)] - power_cap > 1e-9) or (
+                data_cap > 0 and plan.orbit_data[(sat, orbit)] - data_cap > 1e-9
+            ):
+                out.append(f"{p.sat_ids[sat]} orbit {orbit}: over its derated budget")
     if before is not None:
         for task, window, start in before.assignments():
             if start < world.now and (plan.window[task], plan.start[task]) != (window, start):

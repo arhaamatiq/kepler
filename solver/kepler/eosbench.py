@@ -8,6 +8,7 @@ and replay a Plan through its ConstraintModel as an independent check.
 from __future__ import annotations
 
 import json
+import math
 import sys
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -268,6 +269,20 @@ def upstream_violations(problem: Problem, placements: Iterable[tuple[int, int, i
                     f"{a.task_id} on {a.satellite_id} at t={start}: rejected by EOS-Bench"
                 )
     return problems
+
+
+def cloud_mask(problem: Problem, fraction: float, seed: int) -> list[int]:
+    """Windows EOS-Bench's deterministic cloud mask blocks at this fraction and seed.
+
+    Upstream applies the mask after planning to score losses; the dynamic track
+    reveals the same windows during the horizon so plans can react to them.
+    """
+    upstream()
+    from schedulers.weather_mask import _rank_windows
+
+    _, ranked = _rank_windows(to_upstream(problem).problem, seed)
+    count = min(len(ranked), math.floor(fraction * len(ranked) + 0.5))
+    return sorted(row[0] - 1 for row in ranked[:count])
 
 
 def plan_from_upstream(problem: Problem, schedule) -> Plan:

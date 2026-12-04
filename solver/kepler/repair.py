@@ -117,7 +117,7 @@ def _short(plan: Plan, task: int, now: int) -> bool:
 
 def _in_service(plan: Plan, window: int) -> bool:
     h = plan.problem.hot
-    return all(
+    return window not in plan.clouded and all(
         not (h.wstart[window] < b and h.wend[window] > a) for a, b in plan.outages[h.wsat[window]]
     )
 
@@ -194,8 +194,9 @@ def _eviction_sets(
     same_orbit = [b for b in blockers if h.worbit[plan.window[b]] == h.worbit[window]]
     power = plan.orbit_power.get(key, 0.0) - sum(h.wpower[plan.window[b]] for b in same_orbit)
     data = plan.orbit_data.get(key, 0.0) - sum(h.wdata[plan.window[b]] for b in same_orbit)
-    power_ok = h.max_power[sat] <= 0 or power + h.wpower[window] - h.max_power[sat] <= _EPS
-    data_ok = h.max_data[sat] <= 0 or data + h.wdata[window] - h.max_data[sat] <= _EPS
+    power_cap, data_cap = plan.caps(*key)
+    power_ok = power_cap <= 0 or power + h.wpower[window] - power_cap <= _EPS
+    data_ok = data_cap <= 0 or data + h.wdata[window] - data_cap <= _EPS
     if power_ok and data_ok:
         return [blockers]
     if len(blockers) >= cfg.max_evictions:

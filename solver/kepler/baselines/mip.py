@@ -129,9 +129,10 @@ def resolve(world: World, pending: list[int], config: MIPConfig | None = None) -
 
     for (sat, _), members in by_orbit.items():
         key = (sat, h.worbit[c_win[members[0]]])
+        power_cap, data_cap = plan.caps(*key)
         for cap, used, cost in (
-            (h.max_power[sat], plan.orbit_power.get(key, 0.0), h.wpower),
-            (h.max_data[sat], plan.orbit_data.get(key, 0.0), h.wdata),
+            (power_cap, plan.orbit_power.get(key, 0.0), h.wpower),
+            (data_cap, plan.orbit_data.get(key, 0.0), h.wdata),
         ):
             if cap <= 0:
                 continue

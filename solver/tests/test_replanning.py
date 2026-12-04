@@ -11,7 +11,7 @@ from kepler.baselines.dnss import dnss
 from kepler.baselines.greedy import greedy_repair
 from kepler.baselines.mip import MIPConfig, resolve
 from kepler.construct import greedy_insert
-from kepler.dynamic import Outage, UrgentRequest, World, apply, violations
+from kepler.dynamic import CloudReveal, Degradation, Outage, UrgentRequest, World, apply, violations
 from kepler.plan import Plan
 from kepler.repair import repair
 
@@ -29,8 +29,14 @@ def make_world(seed: int, agile: bool = True) -> tuple[World, list[int]]:
 def disruption(world: World, pool: list[int], seed: int):
     rng = random.Random(seed)
     t = rng.randrange(60, 360)
-    if seed % 2:
+    if seed % 4 == 1:
         return UrgentRequest(t, tuple(rng.sample(pool, 3)))
+    if seed % 4 == 2:
+        h = world.problem.hot
+        ahead = [w for w in range(world.problem.n_windows) if h.wstart[w] >= t]
+        return CloudReveal(t, tuple(rng.sample(ahead, len(ahead) // 3)))
+    if seed % 4 == 3:
+        return Degradation(t, rng.randrange(world.problem.n_sats), 0.34)
     sats = tuple(rng.sample(range(world.problem.n_sats), rng.choice([1, 2])))
     return Outage(t, sats, rng.choice([t + 120, world.problem.horizon]))
 
@@ -110,3 +116,32 @@ def test_full_resolve_on_a_one_second_grid_is_an_upper_bound(seed):
         other = world.copy()
         REPLANNERS[name](other, pending)
         assert other.plan.value <= exact.plan.value + 1e-6, name
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_cloud_reveal_clears_and_closes_the_windows(seed):
+    world, _ = make_world(seed)
+    h = world.problem.hot
+    clouded = tuple(w for w in range(world.problem.n_windows) if h.wstart[w] >= 150 and w % 2)
+    lost = apply(world, CloudReveal(150, clouded))
+    assert all(not world.plan.scheduled(t) for t in lost)
+    repair(world, lost)
+    assert all(world.plan.window[t] not in clouded for t in world.plan.tasks_after(150))
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_degradation_sheds_the_least_valuable_observations(seed):
+    world, _ = make_world(seed)
+    plan, h = world.plan, world.problem.hot
+    sat = max(range(world.problem.n_sats), key=lambda s: len(plan.tasks[s]))
+    movable = [t for t in plan.tasks[sat] if plan.start[t] >= 100]
+    gain = {t: plan.gain(t, plan.start[t]) for t in movable}
+    orbit = {t: h.worbit[plan.window[t]] for t in movable}
+
+    # A 150 W budget at a third leaves room for one 50 W observation per orbit.
+    lost = apply(world, Degradation(100, sat, 0.34))
+
+    assert violations(world) == []
+    for task in lost:
+        survivors = [t for t in movable if plan.scheduled(t) and orbit[t] == orbit[task]]
+        assert all(gain[t] >= gain[task] for t in survivors)
