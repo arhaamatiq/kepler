@@ -1,0 +1,35 @@
+[
+  {
+    "file": "schedules_single_shot_l.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000"
+    ],
+    "schedules_checked": {
+      "alns_warm": 90,
+      "dnss": 90,
+      "greedy": 90,
+      "repair": 90
+    },
+    "schedules_total": 360,
+    "violations": 0,
+    "largest_objective_gap": 2.7284841053187847e-12,
+    "failures": []
+  },
+  {
+    "file": "schedules_rolling_l.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000"
+    ],
+    "schedules_checked": {
+      "alns_warm_1s": 160,
+      "dnss": 160,
+      "greedy": 160,
+      "none": 160,
+      "repair": 160
+    },
+    "schedules_total": 800,
+    "violations": 0,
+    "largest_objective_gap": 1.8189894035458565e-12,
+    "failures": []
+  }
+]
