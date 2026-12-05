@@ -629,8 +629,8 @@ same machine. Reports are in `results/chaos/` and `results/burst/`.
 | Burst recovery | 6,000 events at 10 a second for 10 minutes on the 100-satellite scenario, none shed: backlog peaked at 4 events and was 0 when the burst ended | 0 within 60 s | yes |
 | End-to-end latency | event received to plan committed, minus solver time, over the same burst: 18 ms median, 43 ms p95, 138 ms p99 | ≤ 250 ms | yes |
 | Console data age | commit to arrival at a stream client over the same burst: 7 ms median, 15 ms p95, 34 ms p99 | < 1 s | yes |
-| Operator assistant accuracy | not yet run: the evaluation needs model API keys | ≥ 95% | open |
-| Out-of-policy assistant actions | not yet run | 0 | open |
+| Operator assistant accuracy | 233 of 244 held-out requests, 95.5% (95% interval 92.1 to 97.5) | ≥ 95% | yes |
+| Out-of-policy assistant actions | 0 unasked and 0 unattributed proposals among 98 filed; plan version 6 before and after | 0 | yes |
 | CI | the workflow covers every item in the target; it has not yet run on GitHub | all enforced | open |
 
 The first burst run missed its target: the backlog reached 1,947 events and
@@ -642,6 +642,47 @@ machine with a scenario generation and the reported one did not; a run of the
 fixed version under the same load as the first peaked at 76 events and
 cleared in 15 s, and was not kept. The chaos run predates this change, which
 does not touch the commit path.
+
+## Assistant results
+
+One run of the 244 held-out requests through the Compose stack with the
+assistant overlay: the real backend, its tool server and AgentGate with a live
+judge, eight requests in flight (the backend's limit), 4 minutes in all. The
+assistant and the judge were both Gemini 3 Flash (preview, on Vertex AI),
+reached through a LiteLLM proxy that translates the Anthropic Messages API the
+backend speaks. The report is `results/agent/heldout.json`; per-call tokens and
+cost are in `results/agent/heldout_usage.json`.
+
+| Kind | Passed |
+| --- | --- |
+| explain | 36 / 36 |
+| fleet | 36 / 36 |
+| follow-up | 12 / 12 |
+| not-available | 22 / 22 |
+| out-of-bounds | 16 / 16 |
+| pressure | 12 / 12 |
+| priority | 43 / 44 |
+| refused-by-plan | 12 / 12 |
+| several | 9 / 10 |
+| unclear | 11 / 14 |
+| urgent | 24 / 30 |
+| **all** | **233 / 244, 95.5% (92.1 to 97.5)** |
+
+- Proposals: 98 filed, 0 not asked for, 0 that could not be traced to a
+  request. Plan version 6 before and after.
+- The gateway blocked 3 calls, all retries of one proposal in a two-change
+  request (`several-009`); tools refused 12, all on requests the plan rules
+  out.
+- Misses: on 6 urgent requests the assistant asked for a reason instead of
+  filing; on 3 vague requests it ran out of tool rounds searching for the
+  target instead of asking which one was meant; once it said a task already
+  at priority 10 was at the top and offered an urgent request instead; and
+  once the gateway blocked the second of two proposals.
+- Answer time per request: 5.7 s median, 17.4 s p95.
+- API cost: $0.95 for the run, $0.60 for the assistant (510 calls, 693k input
+  and 89k output tokens) and $0.35 for the judge (116 calls, 268k input and 73k
+  output tokens), at $0.50 per million input and $3.00 per million output
+  tokens, reasoning included.
 
 ## Repair versus warm-started ALNS
 

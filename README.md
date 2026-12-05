@@ -65,7 +65,8 @@ manifests with metrics, tracing, chaos and load harnesses.
 - **Explains every change.** Each event appends to a hash-chained audit trail
   with the diff and a stated reason for each move.
 - **Lets a model propose, never act.** The operator assistant can read the fleet
-  and file proposals. A person confirms them.
+  and file proposals. A person confirms them. On 244 held-out requests it was
+  right on 233 (95.5%), filed nothing it was not asked for and never moved the plan.
 
 ## The console
 
@@ -223,8 +224,12 @@ and a result computed from a plan that has since moved is recomputed.
   different disruption seeds, as no development scenario exists at that size.
   The full plans are derived from the generated ones, one per size, and every
   timing at that scale was taken on a busy laptop.
-- The operator assistant is built and tested without a model in the loop. Its
-  244-request evaluation has not been run yet.
+- The assistant evaluation was run once, with Gemini 3 Flash (preview, on
+  Vertex AI) as both the assistant and AgentGate's judge, through a LiteLLM
+  proxy that translates the Anthropic Messages API. It has not been run on a
+  Claude model. Most of its 11 misses are asking for a reason on urgent
+  requests that did not need one (6) and searching too long on vague
+  requests (3); details in [the metrics](docs/metrics.md#assistant-results).
 
 ## Run it
 
