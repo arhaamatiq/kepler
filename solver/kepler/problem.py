@@ -97,7 +97,84 @@ class Problem:
             tau=self.sat_tau.tolist(),
             max_power=self.sat_max_power.tolist(),
             max_data=self.sat_max_data.tolist(),
+            **self._orbit_keys(),
         )
+
+    def _orbit_keys(self) -> dict:
+        """Index of the (satellite, orbit) pairs that share a resource budget.
+
+        wkey numbers each window's pair and kpair holds the pairs as the
+        tuples the plan keys its totals by. interior marks windows that no
+        observation of another orbit can come within a slew gap of, so
+        whatever stands in the way of a placement there is charged to the
+        window's own budget.
+        """
+        sat = self.win_sat.astype(np.int64)
+        orbit = self.win_orbit.astype(np.int64)
+        low = int(orbit.min()) if len(orbit) else 0
+        span = int(orbit.max()) - low + 1 if len(orbit) else 1
+        codes, wkey = np.unique(sat * span + (orbit - low), return_inverse=True)
+        nk = len(codes)
+        ksat = codes // span
+        korbit = codes % span + low
+        start, end = self.win_start.astype(np.int64), self.win_end.astype(np.int64)
+        kmin = np.full(nk, np.iinfo(np.int64).max)
+        kmax = np.full(nk, np.iinfo(np.int64).min)
+        np.minimum.at(kmin, wkey, start)
+        np.maximum.at(kmax, wkey, end)
+        data = self.win_rate * self.task_duration[self.win_task] / MBIT_PER_GB
+        kmin_power = np.full(nk, np.inf)
+        kmin_data = np.full(nk, np.inf)
+        np.minimum.at(kmin_power, wkey, self.win_power)
+        np.minimum.at(kmin_data, wkey, data)
+        kmax_power = np.zeros(nk)
+        kmax_data = np.zeros(nk)
+        np.maximum.at(kmax_power, wkey, self.win_power)
+        np.maximum.at(kmax_data, wkey, data)
+
+        # Keys are in (satellite, orbit) order. For each, the latest end among
+        # earlier orbits of its satellite and the earliest start among later ones.
+        before = np.full(nk, np.iinfo(np.int64).min)
+        after = np.full(nk, np.iinfo(np.int64).max)
+        sat_keys: list[list[int]] = [[] for _ in self.sat_ids]
+        ks, lo, hi = ksat.tolist(), kmin.tolist(), kmax.tolist()
+        for k in range(nk):
+            sat_keys[ks[k]].append(k)
+            if k and ks[k - 1] == ks[k]:
+                before[k] = max(before[k - 1], hi[k - 1])
+        for k in range(nk - 2, -1, -1):
+            if ks[k + 1] == ks[k]:
+                after[k] = min(after[k + 1], lo[k + 1])
+        pad = np.ceil(self.sat_tau[self.win_sat]).astype(np.int64) + 1
+        interior = (before[wkey] <= start - pad) & (after[wkey] >= end + pad)
+
+        order = np.argsort(wkey, kind="stable")
+        bounds = np.searchsorted(wkey[order], np.arange(nk + 1))
+        tasks = self.win_task[order].tolist()
+        key_tasks = [tuple(set(tasks[a:b])) for a, b in pairwise(bounds.tolist())]
+        pairs = list(zip(ks, korbit.tolist()))
+        keys = wkey.tolist()
+        return {
+            "wkey": keys,
+            "wkey_a": wkey.astype(np.int32),
+            "interior": interior.tolist(),
+            "key_of": {pair: k for k, pair in enumerate(pairs)},
+            "key_tasks": key_tasks,
+            "sat_keys": sat_keys,
+            "ksat": ks,
+            "kpair": pairs,
+            "kmin": lo,
+            "kmax": hi,
+            "kmax_a": kmax,
+            "kmin_power": kmin_power.tolist(),
+            "kmin_data": kmin_data.tolist(),
+            "kmax_power": kmax_power.tolist(),
+            "kmax_data": kmax_data.tolist(),
+            "min_dur": int(self.task_duration.min()) if self.n_tasks else 0,
+            # the most an orbit can hold and still admit any window on any satellite
+            "power_floor": _floor(self.sat_max_power, self.win_power),
+            "data_floor": _floor(self.sat_max_data, data),
+        }
 
     def _windows_by_satellite(self) -> list[tuple[list[int], list[int]]]:
         """Per satellite: (window starts, window indices), both in start order."""
@@ -140,6 +217,15 @@ class Problem:
             satellites=tuple(meta["satellites"]),
             **arrays,
         )
+
+
+def _floor(caps: np.ndarray, draw: np.ndarray) -> float:
+    """Largest orbit total that leaves room for the hungriest window under the
+    smallest cap; infinite when nothing is capped."""
+    capped = caps[caps > 0]
+    if not len(capped):
+        return float("inf")
+    return float(capped.min()) - (float(draw.max()) if len(draw) else 0.0)
 
 
 def build_problem(

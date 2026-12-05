@@ -119,6 +119,19 @@ class Plan:
             t = self.snap(window, bump)
         return None
 
+    def blacked_out(self, window: int, d: int, not_before: int = 0) -> bool:
+        """Whether an outage covers every start of a `d`-second observation
+        that `window` still allows at or after `not_before`."""
+        h = self._h
+        outages = self.outages[h.wsat[window]]
+        if outages:
+            soonest = max(h.wstart[window], not_before) + d
+            last = h.wend[window] - d
+            for a, b in outages:
+                if a < soonest and b > last:
+                    return True
+        return False
+
     def neighbours(self, sat: int, lo: int, hi: int) -> list[int]:
         """Tasks on `sat` whose observation, padded by the slew gap, meets [lo, hi]."""
         tau = self._h.tau[sat]

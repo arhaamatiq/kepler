@@ -13,7 +13,7 @@ from kepler.baselines.mip import MIPConfig, resolve
 from kepler.construct import greedy_insert
 from kepler.dynamic import CloudReveal, Degradation, Outage, UrgentRequest, World, apply, violations
 from kepler.plan import Plan
-from kepler.repair import repair
+from kepler.repair import RepairConfig, repair
 
 
 def make_world(seed: int, agile: bool = True) -> tuple[World, list[int]]:
@@ -145,3 +145,41 @@ def test_degradation_sheds_the_least_valuable_observations(seed):
     for task in lost:
         survivors = [t for t in movable if plan.scheduled(t) and orbit[t] == orbit[task]]
         assert all(gain[t] >= gain[task] for t in survivors)
+
+
+@pytest.mark.parametrize("budget", [50.0, 100.0, 150.0])
+@pytest.mark.parametrize("wide", [1, 24])
+@pytest.mark.parametrize("seed", range(24))
+def test_pruned_repair_matches_the_exhaustive_search(seed, wide, budget, monkeypatch):
+    """Passing over windows that cannot win must not change a single decision,
+    on plans whose orbits are full as well as on ones with room."""
+    from dataclasses import replace
+
+    import numpy as np
+
+    import kepler.repair as module
+
+    monkeypatch.setattr(module, "_WIDE", wide)  # 1 routes every task through the orbit mask
+    problem = synthetic_problem(seed, n_sats=4, n_tasks=60)
+    problem = replace(problem, sat_max_power=np.full(problem.n_sats, budget))
+    rng = random.Random(seed)
+    pool = rng.sample(range(problem.n_tasks), 6)
+    world = World(problem, Plan(problem), 0, [t not in pool for t in range(problem.n_tasks)])
+    greedy_insert(world.plan, world.unscheduled())
+    reference = world.copy()
+    for step in range(4):  # several events in a row, so the plans must stay in step
+        event = disruption(world, pool, seed + step)
+        if isinstance(event, UrgentRequest):
+            fresh = [t for t in pool if not world.known[t]]
+            if len(fresh) < 3:
+                continue
+            event = UrgentRequest(max(event.time, world.now), tuple(fresh[:3]))
+        elif event.time < world.now:
+            continue
+        got = repair(world, apply(world, event))
+        want = repair(reference, apply(reference, event), RepairConfig(exhaustive=True))
+        assert world.plan.assignments() == reference.plan.assignments()
+        assert (got.depth, got.moved, got.dropped) == (want.depth, want.moved, want.dropped)
+        assert got.displaced_by == want.displaced_by
+        assert got.attempts <= want.attempts
+        assert not violations(world)
