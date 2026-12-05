@@ -1,0 +1,68 @@
+[
+  {
+    "file": "schedules_single_shot_ls.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "alns_warm": 81,
+      "dnss": 81,
+      "greedy": 81,
+      "repair": 81
+    },
+    "schedules_total": 324,
+    "violations": 0,
+    "largest_objective_gap": 1.0913936421275139e-11,
+    "failures": []
+  },
+  {
+    "file": "schedules_single_shot_ls_mip.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "alns_warm": 9,
+      "dnss": 9,
+      "greedy": 9,
+      "mip": 9,
+      "repair": 9
+    },
+    "schedules_total": 45,
+    "violations": 0,
+    "largest_objective_gap": 3.637978807091713e-12,
+    "failures": []
+  },
+  {
+    "file": "schedules_single_shot_xls.jsonl.gz",
+    "instances": [
+      "xl1000_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "alns_warm": 81,
+      "dnss": 81,
+      "greedy": 81,
+      "repair": 81
+    },
+    "schedules_total": 324,
+    "violations": 0,
+    "largest_objective_gap": 1.4551915228366852e-11,
+    "failures": []
+  },
+  {
+    "file": "schedules_single_shot_xls_mip.jsonl.gz",
+    "instances": [
+      "xl1000_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "alns_warm": 9,
+      "dnss": 9,
+      "greedy": 9,
+      "mip": 9,
+      "repair": 9
+    },
+    "schedules_total": 45,
+    "violations": 0,
+    "largest_objective_gap": 1.4551915228366852e-11,
+    "failures": []
+  }
+]

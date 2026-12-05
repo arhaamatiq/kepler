@@ -179,9 +179,10 @@ Where no orbit is near its budget, none of it is computed.
 The pruning is meant to change nothing but the time. `RepairConfig(exhaustive=True)`
 keeps the plain search, a test holds the two to identical plans, and every saved
 held-out schedule on the four large tiers is reproduced exactly
-([metrics](metrics.md#pruning-the-search)). At the 95th percentile the CPU time
-on the contended tiers fell from 2.7 s to 33 ms with 500 satellites and from
-28 s to 147 ms with 1,000.
+([metrics](metrics.md#pruning-the-search)). Run side by side in one process on
+the same held-out disruptions, the 95th percentile of CPU time fell 57-fold on
+the 500-satellite contended tier (3.05 s to 53 ms) and 139-fold on the
+1,000-satellite one (27 s to 194 ms).
 
 ![Replan time before and after pruning, 1,000 satellites](img/pruning_light.png)
 
