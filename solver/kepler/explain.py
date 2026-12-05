@@ -41,12 +41,17 @@ class Change:
         return asdict(self)
 
 
+def _clock(t: int) -> str:
+    """Mission time as the console writes it."""
+    return f"T+{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}"
+
+
 def describe(problem: Problem, event: Event) -> str:
     if isinstance(event, Outage):
         sats = ", ".join(problem.sat_ids[s] for s in event.satellites)
         if event.until >= problem.horizon:
             return f"outage of {sats} for the rest of the horizon"
-        return f"outage of {sats} until t={event.until} s"
+        return f"outage of {sats} until {_clock(event.until)}"
     if isinstance(event, UrgentRequest):
         return "urgent request " + ", ".join(problem.task_ids[t] for t in event.tasks)
     if isinstance(event, CloudReveal):
