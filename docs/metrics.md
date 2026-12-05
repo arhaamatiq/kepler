@@ -1,8 +1,11 @@
 # Metrics
 
 The targets below were written down before the repair solver existed. The
-solver and every baseline are tuned only on the development split; all numbers
-reported in the README come from the held-out split, run once.
+solver and every baseline are tuned only on the development split, and every
+number in the README comes from the held-out split. Held-out runs were made
+once, with one exception that is set out under tiers LS and XLS: the repair's
+search was made faster after the first run missed the time target there, and
+those disruptions were replanned again.
 
 Reference machine: Apple M1 Pro (8 cores, 16 GB), Python 3.12, one solver
 thread. Times are wall-clock. Every method is timed in the same process, one
@@ -10,8 +13,8 @@ after another on the same disruption, so whatever else the machine is doing
 bears on all of them alike; from tier L on the CPU time of each call is
 recorded next to its wall time. The contended tiers LS and XLS were run eight
 processes at a time, one per group of seeds, on a machine that was also in
-ordinary use, so their wall times include waiting for a core and their CPU
-times are the ones to read.
+ordinary use, so the wall times of that first run include waiting for a core.
+The later run of the repair on those tiers was a single process.
 
 ## Scenario sets
 
@@ -64,7 +67,9 @@ Held-out S instances share no time interval with development instances. Held-out
 M instances share no targets with development instances. L and XL have a
 held-out instance each and no development instance, so nothing was tuned at
 those sizes: the repair and every baseline run there with the parameters
-fixed on the 20-satellite development set. The same holds for LS and XLS.
+fixed on the 20-satellite development set. The same holds for LS and XLS. The
+one thing since developed on those instances is the pruning of the repair's
+search, which changes how long it takes and none of the plans it returns.
 
 ## Disruption protocol
 
@@ -360,19 +365,24 @@ seeds each, nine disruptions a seed, harsher than on the other tiers: 10%,
 25% and 50% of the fleet lost, for one orbit or for good, and bursts of 5, 20
 and 50 urgent requests. The rolling episodes are the usual ones: sixteen
 events, outages of one or two satellites and urgent requests one at a time.
-Both tiers were run once, inside a compute budget of about an hour, and
-nothing was changed after seeing a result.
+Both tiers were run once, inside a compute budget of about an hour.
 
-Two things differ from the other tiers, both to fit that budget:
+That run missed the time target. The repair took 1.0 s at the median and
+4.5 s at the 95th percentile on LS, 7.1 s and 42 s on XLS. The search was then
+pruned and the repair, alone, was run again on the same disruptions and
+episodes ("Pruning the search" below). It returns the same schedule for every
+one. Replan times in the table are from that second run. Everything else,
+including every comparison with another method, is from the first.
+
+Two things differ from the other tiers, both to fit the first run's budget:
 
 - **ALNS's allowance is `max(100 T, 2 s)` as before, but never more than
   30 s.** A trial on a greedily built plan had shown the repair taking up to a
   second, which makes `100 T` minutes for one disruption. The bound applied
   in 74 of 90 disruptions on LS and 88 of 90 on XLS. Where ALNS had not
   reached the repair's value when its allowance ended, the ratio is a lower
-  bound, as elsewhere. On XLS the repair itself took longer than 30 s in 11
-  disruptions; there ALNS had less time than the repair used and the ratio
-  says nothing.
+  bound, as elsewhere. On XLS the first run's repair itself took longer than
+  30 s in 11 disruptions; there ALNS had less time than the repair used.
 - **No full re-solve.** In a three-disruption trial on LS (not among the
   saved rows) the MIP had 0.7 to 1.1 million candidate placements, took 7 to
   11 s to build, and reached a 30 s limit with no bound and no improvement on
@@ -382,13 +392,13 @@ Two things differ from the other tiers, both to fit that budget:
 
 | Metric | LS, 500 satellites | XLS, 1,000 satellites | Target | Met |
 | --- | --- | --- | --- | --- |
-| Replan time, 90 mass disruptions | 1.02 s median, 4.47 s p95, 6.7 s worst; 0.75 and 2.74 s of CPU; under 1 s in 44 | 7.1 s median, 42 s p95, 80 s worst; 4.7 and 27.9 s of CPU; under 1 s in 9 | ≤ 1 s at p95 | no |
-| Replan time, 160 events of rolling episodes | 19 ms median, 79 ms p95, 209 ms worst | 44 ms median, 223 ms p95, 818 ms worst | ≤ 1 s at p95 | yes |
-| ALNS to reach the repair's value | at least 22x longer at the median; not reached within its allowance in 48 of 90; 24x at the median over the 42 where it was (7x to 82x); never first | not reached in 82 of 90; 16x at the median over the 8 where it was (7x to 79x); never first | faster at equal value | yes on LS; on XLS the bound hides it |
-| ALNS's value at the moment the repair finished | 96.7% of the repair's on average, 87.0% at worst; never level | 97.7% on average, 92.4% at worst; never level (in the 11 disruptions where the repair outlasted ALNS's 30 s, this is ALNS at 30 s) | | |
+| Replan time, 90 mass disruptions | 18 ms median, 33 ms p95, 42 ms worst | 49 ms median, 148 ms p95, 194 ms worst | ≤ 1 s at p95 | yes |
+| Replan time, 160 events of rolling episodes | 2.0 ms median, 3.7 ms p95, 4.7 ms worst | 4.0 ms median, 10 ms p95, 21 ms worst | ≤ 1 s at p95 | yes |
+| ALNS to reach the repair's value, against the first run's repair times | at least 22x longer at the median; not reached within its allowance in 48 of 90; 24x at the median over the 42 where it was (7x to 82x); never first | not reached in 82 of 90; 16x at the median over the 8 where it was (7x to 79x); never first | faster at equal value | yes on LS; on XLS the bound hides it |
+| ALNS's value at the moment the first run's repair finished | 96.7% of the repair's on average, 87.0% at worst; never level | 97.7% on average, 92.4% at worst; never level (in the 11 disruptions where that repair outlasted ALNS's 30 s, this is ALNS at 30 s) | | |
 | Value against ALNS at the end of its allowance | 100.13% mean, 99.73% worst; repair higher in 48, level in 5, ALNS higher in 37 | 100.81% mean, 99.78% worst; repair higher in 82, ALNS higher in 8 | ≥ 99% | yes |
 | Value against greedy insertion | 11.7% higher on average, higher in all 90 | 8.1% higher on average, higher in all 90 | | |
-| Value against the D-NSS-style baseline | 2.4% higher on average, higher in all 90; the baseline takes 0.73x the repair's time at the median | 1.6% higher on average, higher in all 90; the baseline takes 0.35x the repair's time | | |
+| Value against the D-NSS-style baseline | 2.4% higher on average, higher in all 90 | 1.6% higher on average, higher in all 90 | | |
 | Value kept after an outage, 60 outages | 94.2% of the plan before it on average, 75.6% at worst (ALNS 94.2%, greedy 90.2%) | 94.5% on average, 71.8% at worst (ALNS 93.8%, greedy 90.3%) | | |
 | Plan stability, 90 mass disruptions | 87.7% mean, 58.2% at the 5th percentile; at least 95% in 28 (ALNS 47.3%, D-NSS-style 76.4%) | 88.7% mean, 57.4% at the 5th percentile; at least 95% in 37 (ALNS 56.5%, D-NSS-style 74.6%) | ≥ 90% | no |
 | Plan stability over rolling episodes | 99.7% mean (ALNS 89.2%) | 99.9% mean (ALNS 93.7%) | ≥ 90% | yes |
@@ -400,48 +410,33 @@ By disruption, LS / XLS:
 
 | Disruption | Replan time, median | Value kept against the plan before | Stability |
 | --- | --- | --- | --- |
-| 10% of the fleet out for an orbit | 0.26 s / 2.5 s | 99.5% / 99.6% | 96.9% / 96.7% |
-| 10% out for good | 2.1 s / 14.5 s | 97.3% / 98.0% | 91.6% / 91.6% |
-| 25% out for an orbit | 0.82 s / 8.9 s | 98.8% / 98.8% | 94.4% / 92.6% |
-| 25% out for good | 2.9 s / 30.6 s | 92.7% / 93.0% | 79.3% / 79.1% |
-| 50% out for an orbit | 1.4 s / 11.3 s | 97.1% / 97.8% | 87.8% / 89.5% |
-| 50% out for good | 3.4 s / 35.6 s | 80.1% / 80.0% | 57.8% / 57.5% |
-| 5 urgent requests | 0.13 s / 0.52 s | | 99.0% / 99.4% |
-| 20 urgent requests | 0.47 s / 2.3 s | | 94.6% / 97.1% |
-| 50 urgent requests | 1.3 s / 6.5 s | | 88.0% / 94.9% |
+| 10% of the fleet out for an orbit | 11 ms / 31 ms | 99.5% / 99.6% | 96.9% / 96.7% |
+| 10% out for good | 16 ms / 46 ms | 97.3% / 98.0% | 91.6% / 91.6% |
+| 25% out for an orbit | 17 ms / 61 ms | 98.8% / 98.8% | 94.4% / 92.6% |
+| 25% out for good | 24 ms / 84 ms | 92.7% / 93.0% | 79.3% / 79.1% |
+| 50% out for an orbit | 29 ms / 134 ms | 97.1% / 97.8% | 87.8% / 89.5% |
+| 50% out for good | 31 ms / 106 ms | 80.1% / 80.0% | 57.8% / 57.5% |
+| 5 urgent requests | 7 ms / 15 ms | | 99.0% / 99.4% |
+| 20 urgent requests | 12 ms / 25 ms | | 94.6% / 97.1% |
+| 50 urgent requests | 21 ms / 47 ms | | 88.0% / 94.9% |
 
 What these tiers show:
 
-- **A mass outage on a full plan is not repaired in real time.** One second
-  at the median with 500 satellites, seven with 1,000, and the 1 s target is
-  missed at the 95th percentile by a factor of 4 and of 42. The search rule
-  did not change (two evictions, three links). What changed is how many
-  places there are to look and how few of them are free: a request has 90
-  passes on LS and 178 on XLS, against 6 on tier S, and almost every one
-  belongs to an orbit whose single observation is already taken. A profile of
-  one LS repair (50 satellites lost for good, 106 observations to re-place)
-  counts 2.0 million placement tests for 21,656 insertion attempts, 94 a
-  time, and three quarters of the run is spent inside them, most of it on
-  the orbit-budget check that turns them down. An index of orbits with budget
-  left would skip that work without changing a result. It is not built: the
-  numbers are for the solver as it stood when the run began.
-- **Ordinary events on the same full plans stay fast.** One or two satellites
-  lost, or one urgent request, replans in 79 ms at the 95th percentile on LS
-  and 223 ms on XLS, never over a second in 320 events, and over ten episodes
-  each the repair realises 1.9% and 2.4% more value than ALNS given a full
-  second an event, ahead in all 20 episodes.
-- **The lead over ALNS is wide on LS and cannot be measured on XLS.** On LS
-  ALNS needs at least 22 times the repair's time for the same value, and in
-  the 16 disruptions where its allowance was the full `100 T` it still fell
-  short in 7. On XLS it fell short in 82 of 90 with, at the median, 4.2 times
-  the repair's time, which bounds the ratio from below and no more. In no
-  disruption on either tier did ALNS hold the repair's value when the repair
-  finished, or when its own 30 s ended first. ALNS's parameters were tuned on 20 satellites.
-- **The D-NSS-style baseline is the nearer competitor here.** It ends 2.4%
-  and 1.6% below the repair, never above, in three quarters and a third of
-  the repair's time. It gets there by moving more: it keeps 76% and 75% of
-  untouched assignments, and serves 5% and 2% of urgent requests on their
-  first feasible pass.
+- **The lead over greedy insertion and ALNS in value holds on full plans.**
+  The repair ends above greedy insertion in all 180 disruptions, level with or
+  above ALNS on average, and over ten episodes each it realises 1.9% and 2.4%
+  more value than ALNS given a full second an event, ahead in all 20 episodes.
+- **ALNS was never level when the repair finished, even the slower one.** On LS
+  ALNS needed at least 22 times the first run's repair time for the same value,
+  and in the 16 disruptions where its allowance was the full `100 T` it still
+  fell short in 7. On XLS it fell short in 82 of 90 with, at the median, 4.2
+  times that repair time. ALNS was not run again against the faster search, so
+  no larger ratio is claimed. Its parameters were tuned on 20 satellites.
+- **The D-NSS-style baseline is the nearer competitor on value.** It ends 2.4%
+  and 1.6% below the repair, never above. It gets there by moving more: it
+  keeps 76% and 75% of untouched assignments, and serves 5% and 2% of urgent
+  requests on their first feasible pass. In the first run it took 0.73x and
+  0.35x the repair's time at the median; it was not timed again.
 - **The stability target is missed, and so is the urgent one.** Stability
   holds at 90% or more only for the lighter disruptions in the table above;
   when a quarter or half of the fleet is gone for good there is nowhere to
@@ -459,11 +454,50 @@ What these tiers show:
 Limits of these two tiers, beyond those above. The requests on a site are
 identical copies, which a real workload would not be. There is one instance
 per fleet size, built from windows that were generated for 1,000 targets,
-not released by EOS-Bench. The wall times were taken with eight benchmark
-processes on eight cores and other programs running: CPU time is 65% of
-wall time for the repair on both tiers and 64% and 69% for ALNS, which
-suggests a quiet machine would run both in about two thirds of the time and
-leave their ratio where it is. That was not measured.
+not released by EOS-Bench. The first run's wall times were taken with eight
+benchmark processes on eight cores and other programs running: CPU time is 65%
+of wall time for the repair on both tiers and 64% and 69% for ALNS.
+
+#### Pruning the search
+
+A request on these tiers has 90 passes on LS and 178 on XLS, against 6 on tier
+S, and almost every one belongs to an orbit whose single observation is already
+taken. The first run's repair tried each by evicting that observation, looking
+for somewhere else to put it and undoing the move.
+
+Most of those trials cannot win. A window in a full orbit can be taken only by
+evicting one of the observations charged to that orbit; if none of them has a
+slot anywhere else, the move costs at least the cheapest of them. The search now
+computes that bound and passes over any window which cannot beat the best move
+found so far, keeping track of which observations are stuck as moves are
+accepted. Windows that are past or under an outage are dropped at once.
+
+| | First run | Pruned |
+| --- | --- | --- |
+| LS, replan p95 | 4.47 s | 33 ms |
+| XLS, replan p95 | 42 s | 148 ms |
+| LS, trial moves over 90 disruptions | 1.6 million | 37 thousand |
+| XLS, trial moves over 90 disruptions | 6.9 million | 109 thousand |
+
+The second run covers the 180 single-shot disruptions and 320 events of rolling
+episodes on LS and XLS. All 500 schedules are identical to the first run's, so
+value, stability and urgent service are unchanged, and the independent validator
+finds no violation in them. Tiers L and XL, run again the same way, also
+reproduce every schedule, and their times do not change beyond run-to-run noise.
+The pruning was developed on the XLS instance with disruption seeds 0 to 2; no
+development instance exists at that size. The second run used the benchmark's
+seeds, 1000 to 1009. It was one process on a laptop with a load average of about
+4.5 on 8 cores, against eight processes in the first run, and CPU and wall time
+agree to within 1%. The two runs are therefore not like for like: part of the
+gain in wall time is that. By CPU time the p95 fell from 2.7 s to 33 ms on LS and
+from 28 s to 147 ms on XLS.
+
+`RepairConfig(exhaustive=True)` keeps the unpruned search, and a test requires
+the two to reach identical plans on random small worlds. Rows are in
+`results/heldout/pruned/`. Timings on tiers S and M above are the unpruned
+search's. The pruned one returns the same plans there too, over 2,646 held-out
+events replayed through both side by side, and was not timed there in a
+benchmark run.
 
 ### Why 100 satellites replan faster than 20
 
@@ -536,6 +570,7 @@ caught. Reports are in `results/heldout/validation_*.json`.
 | XL | 1,610: 360 single-shot, 800 plans along rolling episodes, 450 from the MIP comparison | 0 | 3e-12 |
 | LS | 1,160: 360 single-shot, 800 plans along rolling episodes | 0 | 1e-11 |
 | XLS | 1,160: 360 single-shot, 800 plans along rolling episodes | 0 | 3e-11 |
+| LS and XLS, pruned search | 500: 180 single-shot, 320 plans along rolling episodes | 0 | 1e-11 |
 
 The tier S and M runs reported above predate the validator and did not save
 their schedules, so both tiers were run again with the same code, instances
@@ -615,15 +650,16 @@ that is really longer, so the ratio for that disruption is a lower bound.
 | M | 8 of 81 | 2.4x | 2.1x | at least 162x over 37 cases (135x over those it finished) |
 | L | 0 of 90 | 3.0x | 3.0x | 132x over 5 cases |
 | XL | 0 of 90 | 4.4x | 4.4x | 2.1x in the one case |
-| LS | 48 of 90, allowance bounded at 30 s | at least 22x | 24x over 42 | all 90 cases: the same figures |
-| XLS | 82 of 90, allowance bounded at 30 s | at least 4.2x | 16x over 8 | all 90 cases: the same figures |
+| LS, first run | 48 of 90, allowance bounded at 30 s | at least 22x | 24x over 42 | all 90 cases: the same figures |
+| XLS, first run | 82 of 90, allowance bounded at 30 s | at least 4.2x | 16x over 8 | all 90 cases: the same figures |
 
 Every timed-out case is one where something had to move. The medians over
 all disruptions are exact on S and M, because every timed-out case lies
 above them; so is the 91x on S. The 162x on M is a lower bound. On LS and XLS
 ALNS ran out of time in more than half the disruptions, so those medians are
 lower bounds too, and on XLS the bound is set by the 30 s limit on ALNS's
-allowance more than by ALNS.
+allowance more than by ALNS. Both rows divide by the repair times of the first
+run on those tiers, before its search was pruned.
 
 The rule was set for S and M. The same two conditions hold on L and XL,
 where they say less: the plans are nearly uncontended, ALNS's first step is

@@ -154,6 +154,41 @@ window, orbit-swap candidates) were swept on development disruptions. Every
 setting from half to double the defaults lands within 0.04% of the same
 objective, so the defaults were kept and nothing was tuned.
 
+### Passing over windows that cannot win
+
+On a plan with room, most pending tasks go straight into a free slot. On a full
+one almost every window belongs to an orbit whose budget is spent, and trying it
+means evicting an observation, searching for somewhere else to put it and undoing
+the move. A request on the 1,000-satellite contended tier has 178 passes, and
+mass disruptions there took 28 s of CPU at the 95th percentile when every window
+was tried.
+
+Such a window can be bounded without trying it. It can be taken only by evicting
+one of the observations charged to its orbit. If none of them has a slot
+elsewhere, the move costs at least the cheapest of them, and the window is passed
+over when even that cannot beat the best move found so far. Next to an orbit
+boundary a neighbour from the adjoining orbit can be evicted as well, which may
+open this orbit to a task evicted from it, so there the bound holds only if no
+member has another window in the orbit.
+
+What is cached is whether each observation is stuck, what each full orbit costs
+and which orbits still have budget. Accepted moves invalidate only what they can
+have changed, and trial moves are rolled back before any of it is read again.
+Where no orbit is near its budget, none of it is computed.
+
+The pruning is meant to change nothing but the time. `RepairConfig(exhaustive=True)`
+keeps the plain search, a test holds the two to identical plans, and every saved
+held-out schedule on the four large tiers is reproduced exactly
+([metrics](metrics.md#pruning-the-search)). At the 95th percentile the CPU time
+on the contended tiers fell from 2.7 s to 33 ms with 500 satellites and from
+28 s to 147 ms with 1,000.
+
+![Replan time before and after pruning, 1,000 satellites](img/pruning_light.png)
+
+*Alternatives:* cap the search by time, which bounds latency by giving up value
+and makes the result depend on the machine; or rewrite the search in a compiled
+language, which makes each hopeless trial cheaper and leaves their number.
+
 *Alternatives:* re-solve everything not frozen (a time-capped MIP, kept as a
 baseline), or restart ALNS from the current plan (the main baseline). Both
 treat the whole remaining horizon as open, which costs time in proportion to
@@ -427,6 +462,9 @@ they do not sample how real operators write.
 - **Invariants.** Every replanner, on random small worlds and every event
   type: no dynamic-rule violations, a clean replay through the benchmark's
   model, an objective equal to the sum of its parts.
+- **Pruned against exhaustive.** On random small worlds, over sequences of
+  events, the pruned repair must reach the same assignments, depth, moves and
+  drops as the search that tries every window, with no more attempts.
 - **An exact referee.** On small worlds the MIP with a one-second start grid is
   exact and proves optimality. No other method may beat it, which checks the
   feasibility logic of all of them and the MIP's formulation at once.
