@@ -39,15 +39,16 @@ func TestCoalescerTakeStopsWithContext(t *testing.T) {
 }
 
 // Many producers flooding a few keys, several workers draining: every key's
-// final value must be delivered, nothing may be delivered twice at once, and
-// the queue must never grow beyond the number of keys.
+// final value must be delivered, and the queue must never grow beyond the
+// number of keys.
 func TestCoalescerUnderConcurrentLoad(t *testing.T) {
 	const keys, perKey, workers = 20, 5000, 4
 	c := NewCoalescer[int]()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	var last sync.Map
+	var mu sync.Mutex
+	newest := map[int]int{} // key -> highest value any worker has taken
 	var delivered atomic.Int64
 	var wg sync.WaitGroup
 	for w := 0; w < workers; w++ {
@@ -59,13 +60,11 @@ func TestCoalescerUnderConcurrentLoad(t *testing.T) {
 				if !ok {
 					return
 				}
-				key := v / 1_000_000
-				if prev, seen := last.Load(key); seen && prev.(int) > v {
-					// A worker may finish an older value after a newer one
-					// was taken by another; what matters is the maximum seen.
-					continue
-				}
-				last.Store(key, v)
+				// A worker may record an older value after another has taken a
+				// newer one, so comparing and storing must be one step.
+				mu.Lock()
+				newest[v/1_000_000] = max(newest[v/1_000_000], v)
+				mu.Unlock()
 				delivered.Add(1)
 			}
 		}()
@@ -98,9 +97,8 @@ func TestCoalescerUnderConcurrentLoad(t *testing.T) {
 		t.Fatalf("queue grew to %d with only %d keys", n, keys)
 	}
 	for k := 0; k < keys; k++ {
-		v, ok := last.Load(k)
-		if !ok || v.(int) != k*1_000_000+perKey {
-			t.Fatalf("key %d: final value not delivered (got %v)", k, v)
+		if v := newest[k]; v != k*1_000_000+perKey {
+			t.Fatalf("key %d: final value not delivered (got %d)", k, v)
 		}
 	}
 	if n := delivered.Load(); n >= keys*perKey {
