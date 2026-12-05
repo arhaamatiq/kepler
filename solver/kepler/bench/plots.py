@@ -1,6 +1,8 @@
 """Figures from single-shot benchmark rows.
 
 python -m kepler.bench.plots results/heldout/single_shot.jsonl --out docs/img
+python -m kepler.bench.plots results/heldout/single_shot_xls.jsonl \
+    --pruned results/heldout/pruned/single_shot_xls.jsonl --out docs/img
 """
 
 from __future__ import annotations
@@ -173,15 +175,93 @@ def stability_vs_severity(rows: list[dict], path: Path, title: str) -> None:
     plt.close(fig)
 
 
+# Surfaces and inks for a page read in either colour scheme.
+THEMES = {
+    "light": {"surface": "#ffffff", "ink": "#191919", "muted": "#666666", "grid": "#e7e7e7",
+              "before": "#8a8a8a", "after": "#257de0"},
+    "dark": {"surface": "#0d1117", "ink": "#efefef", "muted": "#9c9c9c", "grid": "#303030",
+             "before": "#7d7d7d", "after": "#338ced"},
+}  # fmt: skip
+
+
+def before_and_after(first: list[dict], pruned: list[dict], path: Path, theme: str) -> None:
+    """Median CPU time to replan each kind of disruption, with the unpruned
+    search and the pruned one. CPU time, because the first run shared its cores."""
+    c = THEMES[theme]
+    first = [r for r in first if r["method"] == "repair"]
+    kinds = sorted(
+        {(r["kind"], r["size"], r["permanent"]) for r in pruned},
+        key=lambda k: (k[0] != "outage", k[1], k[2]),
+    )
+    sats = max(size for kind, size, _ in kinds if kind == "outage") * 2
+
+    def label(kind: str, size: int, permanent: bool) -> str:
+        if kind == "urgent":
+            return f"{size} urgent requests"
+        return f"{size} satellites lost {'for good' if permanent else 'for one orbit'}"
+
+    def median(rows: list[dict], key: tuple) -> float:
+        got = [r["cpu_seconds"] for r in rows if (r["kind"], r["size"], r["permanent"]) == key]
+        return float(np.median(got))
+
+    def text(seconds: float) -> str:
+        return f"{seconds:.1f} s" if seconds >= 1 else f"{seconds * 1000:.0f} ms"
+
+    p95 = [float(np.percentile([r["cpu_seconds"] for r in rows], 95)) for rows in (first, pruned)]
+    fig, ax = plt.subplots(figsize=(8.4, 4.9), dpi=200, facecolor=c["surface"])
+    ax.set_facecolor(c["surface"])
+    for y, key in enumerate(kinds):
+        old, new = median(first, key), median(pruned, key)
+        ax.plot([new, old], [y, y], color=c["grid"], lw=3, solid_capstyle="round", zorder=2)
+        for x, colour in ((old, c["before"]), (new, c["after"])):
+            ax.plot([x], [y], "o", ms=9, color=colour, mec=c["surface"], mew=2, zorder=4)
+        ax.annotate(f"{text(old)} \u2192 {text(new)}", (1.015, y), xycoords=("axes fraction", "data"),
+                    va="center", color=c["ink"], fontsize=9, annotation_clip=False)  # fmt: skip
+    ax.set_xscale("log")
+    ax.set_xlim(0.004, 60)
+    ax.set_xticks([0.01, 0.1, 1, 10], ["10 ms", "100 ms", "1 s", "10 s"])
+    ax.minorticks_off()
+    ax.set_yticks(range(len(kinds)), [label(*k) for k in kinds])
+    ax.set_ylim(len(kinds) - 0.4, -0.9)
+    ax.grid(True, axis="x", color=c["grid"], linewidth=1)
+    ax.set_axisbelow(True)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    ax.tick_params(length=0, labelsize=9, colors=c["muted"])
+    ax.axvline(1, color=c["muted"], lw=1, zorder=1)
+    ax.annotate("1 s target", (1, -0.9), xytext=(4, -2), textcoords="offset points", va="top",
+                color=c["muted"], fontsize=8)  # fmt: skip
+    handles = [
+        plt.Line2D([], [], marker="o", ls="", ms=8, color=c[k], label=name)
+        for k, name in (("before", "every window tried"), ("after", "pruned search"))
+    ]
+    ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, 1.0), ncols=2, frameon=False,
+              fontsize=9, labelcolor=c["ink"], handletextpad=0.2, borderaxespad=0.3)  # fmt: skip
+    fig.text(0.015, 0.955, f"Replanning a {sats:,}-satellite fleet on a full plan: "
+             f"p95 {text(p95[0])} \u2192 {text(p95[1])}, same schedules",
+             color=c["ink"], fontsize=11.5, fontweight="bold")  # fmt: skip
+    fig.text(0.015, 0.018, f"Median CPU time per disruption over 10 seeds, log scale; {len(pruned)} held-out "
+             "disruptions. The p95 in the title is over all of them.", color=c["muted"], fontsize=8)  # fmt: skip
+    fig.subplots_adjust(left=0.27, right=0.82, top=0.83, bottom=0.12)
+    fig.savefig(path, facecolor=c["surface"])
+    plt.close(fig)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("rows", type=Path)
     ap.add_argument("--out", type=Path, default=Path("docs/img"))
     ap.add_argument("--label", default="held-out scenarios")
+    ap.add_argument("--pruned", type=Path, help="rows of the pruned search: draw before and after")
     args = ap.parse_args()
     rows = load(args.rows)
     args.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams["font.family"] = ["Helvetica Neue", "Arial", "DejaVu Sans"]
+    if args.pruned:
+        pruned = load(args.pruned)
+        for theme in THEMES:
+            before_and_after(rows, pruned, args.out / f"pruning_{theme}.png", theme)
+        return
     for tier in sorted({r["tier"] for r in rows}):
         sub = [r for r in rows if r["tier"] == tier]
         sats = {"S": 20, "M": 100, "L": 500, "XL": "1,000"}[tier]
