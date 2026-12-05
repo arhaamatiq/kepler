@@ -1,119 +1,147 @@
-# Kepler
+<h1 align="center">Kepler</h1>
 
-Real-time replanning for Earth-observation satellite constellations.
+<p align="center">
+  <b>Real-time replanning for Earth-observation satellite constellations.</b><br>
+  A satellite drops out. A wildfire has to be imaged on the next pass.<br>
+  Kepler repairs the plan in milliseconds, commits it exactly once, and records why every observation moved.
+</p>
 
-An observation plan is built once and then reality intervenes: a satellite
-drops out, a wildfire has to be imaged on the next pass, a degraded power bus
-halves what one spacecraft can do in an orbit. Kepler keeps the plan live. It
-repairs only what a disruption touched, in milliseconds, never breaks a
-constraint, commits each new plan exactly once, and records why every
-observation moved.
+<p align="center">
+  <a href="https://github.com/arhaamatiq/kepler/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/arhaamatiq/kepler/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Go" src="https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="Kafka" src="https://img.shields.io/badge/Kafka-231F20?logo=apachekafka&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white">
+  <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-555">
+</p>
 
-![The console repairing a plan after an urgent request and a satellite loss](docs/img/demo.gif)
+<p align="center">
+  <img src="docs/img/demo.webp" width="900" alt="The console repairing a plan after an urgent request and the loss of a satellite">
+</p>
 
-<sub>An urgent request arrives, then the busiest satellite is lost. Each time
-the plan is repaired and committed in well under a second, and the panel on the
-right lists every observation that moved and why. Full run:
-[docs/media/demo.mp4](docs/media/demo.mp4).</sub>
+<p align="center">
+  <sub>An urgent request arrives, then the busiest satellite is lost. The plan is repaired and committed, and every move is listed with its reason.
+  <a href="docs/media/demo.mp4">Full run (MP4)</a></sub>
+</p>
 
-It is built on [EOS-Bench](https://github.com/Ethan19YQ/EOS-Bench), a benchmark
-for Earth-observation scheduling, and judged by that benchmark's own constraint
-model. EOS-Bench plans once for a fully known horizon; Kepler adds what happens
-after.
+<p align="center">
+  <a href="#performance">Performance</a> ·
+  <a href="#the-console">Console</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="docs/design.md">Design notes</a> ·
+  <a href="docs/metrics.md">Full metrics</a>
+</p>
 
-## Results
+## Highlights
 
-The first six rows are measured on held-out scenarios that played no part in
-development: 18 instances cut from the last three days of EOS-Bench's released
-20-satellite data (500 to 1,000 targets, 6 to 12 hours), three seeded sets
-of disruptions each. The last four are the running system under load and
-under faults. Targets were fixed before the solver existed and are in
-[docs/metrics.md](docs/metrics.md).
+<table>
+  <tr>
+    <td align="center" width="33%"><h3>48.7 ms</h3>p95 to replan a 20-satellite fleet,<br>486 held-out disruptions</td>
+    <td align="center" width="33%"><h3>4,987×</h3>faster than a full re-solve (median),<br>keeping 99.67% of its value</td>
+    <td align="center" width="33%"><h3>148 ms</h3>p95 at 1,000 satellites,<br>mass failures on a 91%-full plan</td>
+  </tr>
+  <tr>
+    <td align="center"><h3>0</h3>constraint violations in 11,408<br>independently checked schedules</td>
+    <td align="center"><h3>0</h3>lost or duplicated commits<br>across 1,000 injected crashes</td>
+    <td align="center"><h3>43 ms</h3>p95 from event to committed plan<br>at 10 events a second, solver aside</td>
+  </tr>
+</table>
 
-| | Result | Target |
+Built end to end: a **Go** event-driven backend on **Kafka** and **PostgreSQL**,
+a **Python** optimization core with its baselines, a **React/CesiumJS** mission
+console, an **LLM operator agent** behind a policy gateway, and **Kubernetes**
+manifests with metrics, tracing, chaos and load harnesses.
+
+## What it does
+
+- **Repairs only what broke.** A local search places lost work, evicts up to two
+  observations when that is a net gain, and leaves everything else where it was.
+  On the 20-satellite benchmark 97% of untouched assignments stay put.
+- **Commits exactly once.** Plan, version, audit entry, outgoing message and
+  Kafka offset are written in one Postgres transaction.
+- **Explains every change.** Each event appends to a hash-chained audit trail
+  with the diff and a stated reason for each move.
+- **Lets a model propose, never act.** The operator assistant can read the fleet
+  and file proposals. A person confirms them.
+
+## The console
+
+A fleet of 100 satellites and 2,000 targets, live: readiness, every disruption,
+and what each one changed.
+
+![Mission console after losing satellites](docs/img/console.png)
+
+<table>
+  <tr>
+    <th width="50%">Every move, with its reason</th>
+    <th width="50%">A hash-chained audit trail</th>
+  </tr>
+  <tr>
+    <td><img src="docs/img/plan-change.png" alt="Plan change panel listing moved observations and why"></td>
+    <td><img src="docs/img/audit-trail.png" alt="Audit trail panel with the chain verified"></td>
+  </tr>
+</table>
+
+One disruption, traced from the HTTP request, through Kafka, into the solver and
+back to the commit:
+
+![Jaeger trace of a disruption across the backend and the solver](docs/img/trace.png)
+
+## Performance
+
+All solver numbers are from held-out scenarios that played no part in
+development. Targets were fixed before the solver existed.
+
+### Against the alternatives
+
+20 satellites, 18 instances cut from [EOS-Bench](https://github.com/Ethan19YQ/EOS-Bench)'s
+released data, 486 disruptions:
+
+| | Kepler repair | Tuned ALNS, restarted from the plan | Full re-solve (HiGHS MIP) |
+| --- | --- | --- | --- |
+| Time | **2.2 ms** median, 48.7 ms p95 | 34× longer to reach the same value (median) | 4,987× longer (median) |
+| Value, relative to the re-solve | 99.67% | ends 0.06% above the repair, given 2 s or more | 100% (optimal on 158 of 162) |
+| Untouched assignments left in place | **97.0%** | 86.2% | 15.6% |
+
+Urgent requests are observed on their first feasible pass 97.5% of the time. Over
+36 rolling episodes of 16 disruptions, the repair realises as much value as ALNS
+given a full second per event (4,548.6 against 4,548.3), at 3.3 ms p95.
+
+![Replan time against value kept, log scale](docs/img/time_vs_value_s.png)
+
+### From 20 to 1,000 satellites
+
+| Satellites | Plan | Replan time, p95 |
 | --- | --- | --- |
-| Replan time, 486 disruptions | 2.2 ms median, **48.7 ms p95** | ≤ 250 ms |
-| Against a full re-solve (HiGHS MIP, optimal on 158 of 162) | **99.67%** of its value, **4,987x** faster at the median | ≥ 95%, ≥ 10x |
-| Against ALNS restarted from the current plan | ALNS takes **34x** longer to reach the same value (median; 91x when something has to move) | faster at equal value |
-| Untouched assignments left unchanged | **97.0%** (ALNS 86.2%, full re-solve 15.6%) | ≥ 90% |
-| Urgent requests observed on their first feasible pass | **97.5%** | ≥ 90% |
-| Constraint violations, replayed through EOS-Bench's model | **0** | 0 |
-| Event received to plan committed, outside the solver, at 10 events a second | 18 ms median, **43 ms p95** | ≤ 250 ms |
-| Backlog after 10 minutes at 10 events a second | never above 4 events, **0** when the burst ended | 0 within 60 s |
-| Plan change reaching a stream client | 7 ms median, 15 ms p95 | < 1 s |
-| Lost or duplicated plan commits across 1,000 injected crashes | **0 lost, 0 duplicated** over 1,562 events | 0 |
+| 20 | contended, as released | 48.7 ms |
+| 100 | lightly loaded | 10.9 ms |
+| 500 / 1,000 | lightly loaded | 1.3 ms / 1.8 ms |
+| 500 / 1,000 | 89% / 91% full, up to half the fleet lost | **33 ms / 148 ms** |
 
-![Replan time and value kept](docs/img/time_vs_value_s.png)
+The last row started at 2.7 s and 28 s of CPU time. On a full plan nearly every
+candidate move is hopeless, so the search bounds each one and skips those that
+cannot win. All 500 schedules came out identical to the old search's, and a test
+holds the two equal. Over rolling episodes on those full plans the repair
+realises 2% more value than ALNS given a full second per event.
 
-Four things the table does not flatter:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/pruning_dark.png">
+  <img alt="CPU time to replan 1,000 satellites before and after pruning the search" src="docs/img/pruning_light.png">
+</picture>
 
-- **Warm-started ALNS is a strong baseline once it is tuned and fixed.** Given
-  two seconds or more it ends 0.06% *above* the repair on average, and it
-  reaches the repair's value first in 1% of contested cases. What the repair
-  buys is the same value 34 times sooner, with a plan that barely moves.
-- **Value differences vanish on larger, lightly loaded fleets.** The released
-  dataset is only contended up to 20 satellites. On held-out 100-satellite
-  scenarios generated with the benchmark's own code, the repair and ALNS
-  reach the same value (100.00%), and the comparison is latency and stability
-  alone: 10.9 ms p95, 99.6% of untouched assignments kept against 87.0% for
-  ALNS, which takes at least 162x longer where something has to move.
-- **At 500 and 1,000 satellites the repair is fast and not needed.** One
-  held-out scenario each, 90 disruptions: p95 replan time is 1.3 and 1.8 ms,
-  the value is within 0.002% of a full re-solve's optimum in every case, and
-  3,220 saved schedules pass an independent constraint check with no
-  violations. But the plans are nearly empty. Plain greedy insertion ends
-  where the repair does in 85 and 89 of the 90, ALNS reaches the same value
-  3.0x and 4.4x later at the median and sooner in 10 and 5 cases, and the
-  p95 grows by half from 500 to 1,000 satellites. These tiers show that
-  latency holds at fleet scale, nothing more.
-- **On full plans at that scale the repair still beats the baselines and
-  stops being real-time.** The same windows, with one observation per
-  satellite per orbit and two or four requests per site, fill about 90% of
-  the fleet's observation slots. Over 90 mass disruptions at each size (10
-  to 50% of the fleet lost, or bursts of up to 50 urgent requests) the
-  repair ends 12% and 8% above greedy insertion and level with or above ALNS
-  (100.1% and 100.8% of what ALNS holds when its allowance ends), and at 500
-  satellites ALNS needs at least 22x longer to match it. But the repair
-  takes 1.0 s at the median and 4.5 s at p95 with 500 satellites, 7 s and
-  42 s with 1,000, keeps 88% and 89% of untouched assignments where the
-  target is 90%, and serves 44% and 39% of those urgent requests on their
-  first feasible pass. Ordinary events on the same plans, one or two
-  satellites or a single request, replan in 79 and 223 ms at p95 and realise
-  2% more value than ALNS given a second each. The cause of the slow cases
-  is known and not fixed: [docs/metrics.md](docs/metrics.md).
+### The running system
 
-Schedules from every held-out tier were saved and checked independently of
-the solvers, by EOS-Bench's model and by the rules written out again from
-the raw scenario data: 11,408 schedules across six tiers, no violations. The
-20- and 100-satellite tiers were run a second time to save theirs, and the
-repair's results reproduced exactly; the full re-solve's 162 schedules on 20
-satellites were not part of that and are checked only inside the original
-run.
+| Test | Result |
+| --- | --- |
+| 10 events a second for 10 minutes | backlog never above 4 events, 0 at the end |
+| Event received to plan committed, outside the solver | 18 ms median, 43 ms p95 |
+| Plan change reaching a stream client | 7 ms median, 15 ms p95 |
+| 800 backend kills, 180 solver kills, 20 broker restarts | 1,562 events, 0 lost, 0 duplicated, audit chain intact |
 
-The crash figure comes from `backend/cmd/chaos`: the real backend and solver
-run as child processes against real Kafka and Postgres while a client streams
-disruptions and retries with idempotency keys. The harness sent SIGKILL to the
-backend 800 times and to the solver 180 times, and restarted the broker 20
-times, in 20 minutes. Afterwards every one of the 1,562 events had been handled
-exactly once (1,446 committed, 116 correctly rejected), plan versions were
-contiguous, the audit chain verified, and all 1,446 versions had been announced
-on Kafka, 63 of them more than once, which consumers are built to ignore.
-
-The burst figures are from `backend/cmd/burst` on the 100-satellite scenario.
-The first run of that test failed: the backlog reached 1,947 events and took
-453 s to clear, because every event was validated by replaying the whole
-plan. Validation now covers only the satellites a repair retimed, which is
-what the numbers above measure; [docs/design.md](docs/design.md) has the
-reasoning and both reports are in `results/burst`.
-
-Over a rolling 12-hour episode of sixteen outages and urgent requests, each
-method carrying its own plan forward, the repair realises the same value as
-ALNS given a full second per event (4,548.6 against 4,548.3 over 36 episodes)
-while spending 3.3 ms at the 95th percentile.
-
-![Plan stability by severity](docs/img/stability_vs_severity_s.png)
-
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -128,116 +156,93 @@ flowchart LR
   coord <-->|gRPC| solver[solver, Python]
 ```
 
-**Repair.** After a disruption only the tasks that lost their slot, or have
-just been revealed, need attention. The solver places each directly if it can;
-otherwise it evicts up to two blocking observations, takes the slot and
-re-places the evicted ones; an evicted task with nowhere to go gets the same
-treatment, up to three links from the original disruption. A move is accepted
-only if the objective strictly rises, so the search terminates and nothing
-moves without a reason. Feasibility checks are a binary search per satellite,
-where EOS-Bench scans the whole schedule.
+| Layer | Built with |
+| --- | --- |
+| Backend | Go, REST and server-sent events, Kafka, PostgreSQL, gRPC, worker pools with backpressure |
+| Solver | Python, NumPy; local repair, with tuned ALNS, exact MIP (HiGHS), greedy and D-NSS-style baselines |
+| Console | React, TypeScript, CesiumJS |
+| Assistant | Anthropic API, a Model Context Protocol tool server, [AgentGate](https://github.com/arhaamatiq/agentgate) as policy gateway |
+| Operations | Docker Compose, Kubernetes (kustomize, kind), Prometheus, OpenTelemetry, Jaeger, GitHub Actions |
 
-**Exactly-once commits.** The coordinator reads a disruption from Kafka, asks
-the solver for a repaired plan, and commits the plan, its version record, an
-audit entry, an outbox message and the Kafka offset in one Postgres
-transaction. After a crash it resumes from the offset in the database, not
-Kafka's. An event that arrives twice is recognised by its idempotency key. A
-result computed from a plan that has since moved is discarded and recomputed.
+**Repair.** Each lost or newly revealed task is placed directly if possible.
+Otherwise the solver evicts up to two blocking observations and re-places them,
+up to three links from the original disruption. A move is accepted only if the
+objective strictly rises, so the search terminates and nothing moves without a
+reason.
 
-![Console after a satellite loss](docs/img/console.png)
+**Exactly-once commits.** After a crash the coordinator resumes from the offset
+in the database, not Kafka's. Repeated events are recognised by idempotency key,
+and a result computed from a plan that has since moved is recomputed.
 
-**Audit.** Every handled event appends an entry, hash-chained to the one
-before it, holding the event, the diff and the stated reason for each change.
-The table refuses updates and deletes; `kepler verify-audit` recomputes the
-chain.
+## Engineering worth a look
 
-**Operator assistant.** An operator can ask a language model why the plan
-changed or have it prepare a priority change or an urgent request. The model
-is an agent with four tools, served over the Model Context Protocol (MCP), and
-it reaches them only through [AgentGate](https://github.com/arhaamatiq/agentgate),
-a policy gateway that checks every call. Its tools can read and can file
-proposals; they cannot change the plan. A proposal carries the solver's
-preview of what would move, and takes effect only when a person confirms it
-in the console, as an ordinary event through the same pipeline. The assistant
-is built and tested without a model in the loop; its evaluation on the 244
-held-out requests in `evals/agent` has not been run yet.
+- **A load test that failed, and the fix.** The repair took 1.5 ms but the
+  service around it did work in proportion to the whole plan on every event; the
+  backlog reached 1,947. Validating only the satellites a repair retimed brought
+  the peak to 4 (76 when run again under the failing run's machine load).
+- **A referee that shares no code.** Saved schedules are replayed through
+  EOS-Bench's constraint model and through the rules rewritten from the raw
+  data.
+- **Strong baselines.** The ALNS it is compared with runs on the same indexed
+  data structure and is tuned on its own objective.
+- **Four findings about the benchmark**, including an ALNS baseline that cannot
+  improve a loaded plan and scenario generation that depends on the wall clock
+  ([details](docs/design.md#what-the-benchmark-does-at-the-pinned-commit)).
 
-More in [docs/design.md](docs/design.md), including what was considered instead.
+## Where it falls short
 
-## Engineering
-
-- **Backend, Go.** REST API and a server-sent event stream; an event-driven
-  core on Kafka, with disruptions and telemetry in and plan changes out;
-  worker pools with backpressure at ingest, in the coordinator and in
-  telemetry; gRPC to the solver; PostgreSQL as the plan of record.
-- **Solver, Python.** Real-time scheduling by local repair, with the
-  optimization baselines it is measured against: tuned ALNS, an exact MIP on
-  HiGHS, greedy and D-NSS-style repair.
-- **Console, React and TypeScript.** CesiumJS globe, fleet readiness, live
-  plan diffs, the audit trail and proposal review.
-- **LLM integration.** The assistant's loop runs in the backend on the
-  Anthropic API; its tools are an MCP server in the same binary, on a listener
-  that only the gateway can reach.
-- **Operations.** Docker Compose for one machine; Kubernetes manifests
-  (kustomize) for a cluster, deployed and smoke-tested on kind; Prometheus
-  metrics from both services; OpenTelemetry traces that follow one disruption
-  from the HTTP request, across Kafka, through the solver and into the commit.
-- **Testing and CI.** Unit, property and equivalence tests for the solver;
-  Kafka and Postgres integration tests for the backend; a gate that fails a
-  change which makes replanning slower or worse by more than 5%; all wired
-  into a GitHub Actions workflow together with the kind deployment.
-- **Reliability under faults.** The chaos and burst harnesses under
-  `backend/cmd` drive the real services and produce the numbers above.
+- After mass failures on full plans, 88-89% of untouched assignments stay put
+  (target 90%) and 39-44% of urgent requests make their first feasible pass
+  (target 90%).
+- Given a couple of seconds, tuned ALNS ends slightly higher in value. What the
+  repair buys is time and a stable plan.
+- Lightly loaded large fleets show latency only: the repair and ALNS reach the
+  same value there. The 500- and 1,000-satellite scenarios are generated, one
+  per size.
+- The speed-up for full plans was developed on the 1,000-satellite scenario with
+  different disruption seeds, as no development scenario exists at that size.
+- The operator assistant is built and tested without a model in the loop. Its
+  244-request evaluation has not been run yet.
 
 ## Run it
 
 ```bash
-make setup    # submodule and Python environment
-make test     # unit, property and equivalence tests
+git clone --recurse-submodules https://github.com/arhaamatiq/kepler.git
+cd kepler
 docker compose up -d --build
 ```
 
 The console is at http://localhost:5173, the API at http://localhost:8080,
 Prometheus at http://localhost:9090 and Jaeger at http://localhost:16686.
 
-The assistant is a separate overlay, because it needs model API keys
+Tests and benchmarks need [uv](https://docs.astral.sh/uv/):
+
+```bash
+make setup           # submodule and Python environment
+make test            # unit, property and equivalence tests
+make bench TIERS=S   # the 20-satellite held-out run, about 45 minutes
+```
+
+The assistant is a separate overlay that needs model API keys
 (`.env.example` lists them):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.agent.yml up -d --build
 ```
 
-To reproduce the held-out numbers (about 45 minutes; the MIP comparison adds
-two hours):
-
-```bash
-make bench TIERS=S
-```
-
-Scenario data is committed in compact form under `scenarios/data`, so nothing
-is downloaded.
-
-## What is in the repository
+## Repository
 
 | Path | |
 | --- | --- |
-| `solver/` | Python: scenario model, repair solver, baselines, disruption track, benchmarks, gRPC service |
-| `backend/` | Go: API, coordinator, Kafka plumbing, Postgres store, audit chain, assistant and its tools, chaos and burst harnesses |
-| `console/` | React, TypeScript and CesiumJS mission-control view |
-| `proto/` | the gRPC contract between backend and solver |
+| `solver/` | Python: scenario model, repair solver, baselines, benchmarks, gRPC service |
+| `backend/` | Go: API, coordinator, Kafka, Postgres store, audit chain, assistant, chaos and burst harnesses |
+| `console/` | React, TypeScript and CesiumJS mission console |
+| `proto/` | the contract between backend and solver |
 | `scenarios/` | frozen development and held-out instances |
-| `evals/` | golden requests and fixture for evaluating the assistant |
-| `deploy/` | Kubernetes manifests, Prometheus configuration, the assistant's gateway policy |
-| `results/` | raw benchmark rows behind every number above |
-| `third_party/eos-bench` | the benchmark, pinned as a submodule |
-
-## Findings about EOS-Bench
-
-Working against the benchmark's released code turned up four things, described
-in [docs/design.md](docs/design.md): agile slew time is constant because of a
-key mismatch, scenario generation depends on the wall clock, the ALNS baseline
-cannot improve a loaded plan, and the released data stops being contended above
-20 satellites.
+| `results/` | raw rows and saved schedules behind the numbers above |
+| `deploy/` | Kubernetes manifests, Prometheus configuration, gateway policy |
+| `evals/` | golden requests for the assistant |
+| `docs/` | [design decisions](docs/design.md) and [metrics, targets and misses](docs/metrics.md) |
 
 ## Credits
 
