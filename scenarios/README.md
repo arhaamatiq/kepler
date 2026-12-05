@@ -13,3 +13,8 @@ the original files.
 
 The conversion changes representation only: no window, task or satellite is
 added, removed or altered.
+
+The two contended instances in the manifest (tiers LS and XLS) have no file
+of their own. They are derived when loaded from the 500- and 1,000-satellite
+files: several requests per site and a smaller power budget per orbit, as
+their `scarce` entry says (`kepler.scenarios.scarce`).

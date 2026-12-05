@@ -45,7 +45,7 @@ under faults. Targets were fixed before the solver existed and are in
 
 ![Replan time and value kept](docs/img/time_vs_value_s.png)
 
-Three things the table does not flatter:
+Four things the table does not flatter:
 
 - **Warm-started ALNS is a strong baseline once it is tuned and fixed.** Given
   two seconds or more it ends 0.06% *above* the repair on average, and it
@@ -66,6 +66,29 @@ Three things the table does not flatter:
   3.0x and 4.4x later at the median and sooner in 10 and 5 cases, and the
   p95 grows by half from 500 to 1,000 satellites. These tiers show that
   latency holds at fleet scale, nothing more.
+- **On full plans at that scale the repair still beats the baselines and
+  stops being real-time.** The same windows, with one observation per
+  satellite per orbit and two or four requests per site, fill about 90% of
+  the fleet's observation slots. Over 90 mass disruptions at each size (10
+  to 50% of the fleet lost, or bursts of up to 50 urgent requests) the
+  repair ends 12% and 8% above greedy insertion and level with or above ALNS
+  (100.1% and 100.8% of what ALNS holds when its allowance ends), and at 500
+  satellites ALNS needs at least 22x longer to match it. But the repair
+  takes 1.0 s at the median and 4.5 s at p95 with 500 satellites, 7 s and
+  42 s with 1,000, keeps 88% and 89% of untouched assignments where the
+  target is 90%, and serves 44% and 39% of those urgent requests on their
+  first feasible pass. Ordinary events on the same plans, one or two
+  satellites or a single request, replan in 79 and 223 ms at p95 and realise
+  2% more value than ALNS given a second each. The cause of the slow cases
+  is known and not fixed: [docs/metrics.md](docs/metrics.md).
+
+Schedules from every held-out tier were saved and checked independently of
+the solvers, by EOS-Bench's model and by the rules written out again from
+the raw scenario data: 11,408 schedules across six tiers, no violations. The
+20- and 100-satellite tiers were run a second time to save theirs, and the
+repair's results reproduced exactly; the full re-solve's 162 schedules on 20
+satellites were not part of that and are checked only inside the original
+run.
 
 The crash figure comes from `backend/cmd/chaos`: the real backend and solver
 run as child processes against real Kafka and Postgres while a client streams
