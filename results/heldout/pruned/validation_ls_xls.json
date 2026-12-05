@@ -1,0 +1,54 @@
+[
+  {
+    "file": "schedules_single_shot_xls.jsonl.gz",
+    "instances": [
+      "xl1000_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "repair": 90
+    },
+    "schedules_total": 90,
+    "violations": 0,
+    "largest_objective_gap": 1.0913936421275139e-11,
+    "failures": []
+  },
+  {
+    "file": "schedules_rolling_xls.jsonl.gz",
+    "instances": [
+      "xl1000_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "repair": 160
+    },
+    "schedules_total": 160,
+    "violations": 0,
+    "largest_objective_gap": 7.275957614183426e-12,
+    "failures": []
+  },
+  {
+    "file": "schedules_single_shot_ls.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "repair": 90
+    },
+    "schedules_total": 90,
+    "violations": 0,
+    "largest_objective_gap": 7.275957614183426e-12,
+    "failures": []
+  },
+  {
+    "file": "schedules_rolling_ls.jsonl.gz",
+    "instances": [
+      "l500_seed2-t000h-6h-1000-scarce"
+    ],
+    "schedules_checked": {
+      "repair": 160
+    },
+    "schedules_total": 160,
+    "violations": 0,
+    "largest_objective_gap": 5.4569682106375694e-12,
+    "failures": []
+  }
+]
