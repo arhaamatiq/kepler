@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { signed } from "../format";
 import { clock } from "../time";
 import type { AgentCall, Proposal, Turn } from "../types";
+import { Send } from "./Icons";
 
 interface Entry extends Turn {
   calls?: AgentCall[];
@@ -28,39 +30,40 @@ function ProposalCard({ proposal, note, onDecide }: {
 }) {
   const delta = proposal.objective_after - proposal.objective_before;
   const count = (kind: string) => proposal.changes.filter((c) => c.kind === kind).length;
+  const decided = proposal.status[0].toUpperCase() + proposal.status.slice(1);
   return (
     <div className={`proposal ${proposal.status}`}>
       <div className="proposal-head">
-        <span className={`pill ${proposal.status}`}>{proposal.status}</span>
-        <b>{proposal.summary}</b>
+        <span className={`chip ${proposal.status}`}>{proposal.status}</span>
         <span className="mono muted">against v{proposal.base_version}</span>
       </div>
+      <div className="proposal-summary">{proposal.summary}</div>
       {proposal.reason && <div className="proposal-reason">{proposal.reason}</div>}
-      <div className="proposal-effect">
-        <span>planned value <b className={`mono ${delta >= 0 ? "good" : "bad"}`}>{delta >= 0 ? "+" : ""}{delta.toFixed(1)}</b></span>
-        <span className="scheduled"><b>{count("scheduled")}</b> scheduled</span>
-        <span className="moved"><b>{count("moved")}</b> moved</span>
-        <span className="dropped"><b>{count("dropped")}</b> dropped</span>
+      <div className="counts">
+        <span>Planned value <b className={delta >= 0 ? "good" : "bad"}>{signed(delta, 1)}</b></span>
+        <span><i className="sw scheduled" /><b>{count("scheduled")}</b> scheduled</span>
+        <span><i className="sw moved" /><b>{count("moved")}</b> moved</span>
+        <span><i className="sw dropped" /><b>{count("dropped")}</b> dropped</span>
       </div>
       {proposal.changes.slice(0, 6).map((c) => (
         <div key={c.task} className="diff-row">
-          <span className={`dot ${c.kind}`} />
-          <span className="mono diff-task">{c.task}</span>
-          <span className="diff-move mono">{slot(c.before)} <span className="muted">to</span> {slot(c.after)}</span>
+          <i className={`sw ${c.kind}`} title={c.kind} />
+          <span className="mono">{c.task}</span>
+          <span className="diff-move mono">{slot(c.before)}<span className="arrow">→</span>{slot(c.after)}</span>
           <span className="diff-reason">{c.reason}</span>
         </div>
       ))}
       {proposal.changes.length > 6 && <div className="proposal-more">and {proposal.changes.length - 6} more</div>}
-      {proposal.changes.length === 0 && <div className="proposal-more">no observation would move</div>}
+      {proposal.changes.length === 0 && <div className="proposal-more">No observation would move</div>}
       {note && <div className="proposal-note">{note}</div>}
       {proposal.status === "pending" ? (
         <div className="proposal-actions">
-          <button className="confirm" onClick={() => onDecide(proposal.id, "confirm")}>confirm</button>
-          <button onClick={() => onDecide(proposal.id, "reject")}>reject</button>
+          <button className="btn primary" onClick={() => onDecide(proposal.id, "confirm")}>Confirm</button>
+          <button className="btn" onClick={() => onDecide(proposal.id, "reject")}>Reject</button>
           <span className="muted">proposed by {proposal.proposed_by}</span>
         </div>
       ) : (
-        <div className="proposal-actions muted">{proposal.status}{proposal.decided_by ? ` by ${proposal.decided_by}` : ""}</div>
+        <div className="proposal-actions muted">{decided}{proposal.decided_by ? ` by ${proposal.decided_by}` : ""}</div>
       )}
     </div>
   );
@@ -121,8 +124,8 @@ export function Assistant({ scenario, version }: { scenario: string; version: nu
   const shown = new Set(entries.flatMap((e) => (e.calls ?? []).map((c) => c.proposal_id)));
   const earlier = Object.values(proposals).filter((p) => p.status === "pending" && !shown.has(p.id));
   return (
-    <div className="assistant">
-      <div className="scroll">
+    <div className="chat">
+      <div className="scroll thread">
         {earlier.map((p) => <ProposalCard key={p.id} proposal={p} note={notes[p.id]} onDecide={decide} />)}
         {entries.length === 0 && earlier.length === 0 && (
           <div className="empty">
@@ -147,12 +150,12 @@ export function Assistant({ scenario, version }: { scenario: string; version: nu
             ))}
           </div>
         ))}
-        {busy && <div className="turn assistant pending">working</div>}
+        {busy && <div className="turn assistant pending" role="status" aria-label="working"><i /><i /><i /></div>}
         <div ref={end} />
       </div>
       <form className="ask" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
         <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Why did M0412 move?  Raise M0031 to priority 9." disabled={busy} />
-        <button type="submit" disabled={busy || !draft.trim()}>send</button>
+        <button type="submit" aria-label="send" disabled={busy || !draft.trim()}><Send /></button>
       </form>
     </div>
   );

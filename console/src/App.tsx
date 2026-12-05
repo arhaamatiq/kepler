@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, subscribe } from "./api";
 import { Assistant } from "./components/Assistant";
 import { Globe } from "./components/Globe";
+import { Mark, Pause, Play } from "./components/Icons";
 import { AuditTrail, Feed, FleetTable, PlanDiff } from "./components/Panels";
+import { whole } from "./format";
 import { clock, percentile, utc } from "./time";
 import type { AuditCheck, AuditRow, Disruption, Fleet, Plan, PlanChange, Scenario } from "./types";
 
@@ -94,23 +96,34 @@ export function App() {
   const target = focus ?? fleet?.satellites.find((s) => s.state === "nominal" && s.observations_ahead > 0)?.satellite ?? null;
 
   if (!scenario || !plan) {
-    return <div className="loading">{notice ?? "connecting to Kepler"}</div>;
+    return <div className="loading"><Mark /><span>{notice ?? "Connecting to Kepler"}</span></div>;
   }
   const age = percentile(ages, 0.95);
   return (
     <div className="app">
       <header>
-        <div className="brand">KEPLER<span>{scenario.satellites.length} satellites, {scenario.tasks.length} targets</span></div>
-        <div className="stat"><label>mission clock</label><b className="mono">{clock(seconds)}</b><small className="mono">{utc(scenario.epoch, seconds)}</small></div>
-        <div className="stat"><label>plan</label><b className="mono">v{plan.version}</b><small>{plan.assignments.length} observations</small></div>
-        <div className="stat"><label>planned value</label><b className="mono">{plan.objective.toFixed(0)}</b></div>
-        <div className="stat"><label>stream</label><b className={live ? "good" : "bad"}>{live ? "live" : "reconnecting"}</b>
-          <small className="mono">{age === null ? "no changes yet" : `data age p95 ${age} ms`}</small></div>
+        <div className="brand">
+          <Mark />
+          <div><b>KEPLER</b><span>{whole(scenario.satellites.length)} satellites · {whole(scenario.tasks.length)} targets</span></div>
+        </div>
+        <div className="stat"><span>Mission clock</span>
+          <div><b className="mono">{clock(seconds)}</b><small className="mono">{utc(scenario.epoch, seconds)}</small></div></div>
+        <div className="stat"><span>Plan</span>
+          <div><b className="mono">v{plan.version}</b><small>{whole(plan.assignments.length)} observations</small></div></div>
+        <div className="stat"><span>Planned value</span>
+          <div><b className="mono">{whole(plan.objective)}</b></div></div>
+        <div className="stat"><span>Stream</span>
+          <div><b className={live ? "good" : "bad"}><i className="pulse" />{live ? "Live" : "Reconnecting"}</b>
+            <small>{age === null ? "no changes yet" : `data age p95 ${age} ms`}</small></div></div>
         <div className="controls">
-          <button onClick={() => setPlaying((p) => !p)}>{playing ? "pause" : "play"}</button>
-          {SPEEDS.map((s) => (
-            <button key={s} className={s === speed ? "on" : ""} onClick={() => setSpeed(s)}>{s}x</button>
-          ))}
+          <button className="transport" aria-label={playing ? "pause" : "play"} onClick={() => setPlaying((p) => !p)}>
+            {playing ? <Pause /> : <Play />}
+          </button>
+          <div className="segmented" role="group" aria-label="playback speed">
+            {SPEEDS.map((s) => (
+              <button key={s} className={s === speed ? "on" : ""} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}×</button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -118,51 +131,61 @@ export function App() {
         <section className="stage">
           <Globe scenario={scenario} plan={plan} fleet={fleet} selected={selected} focus={focus}
             playing={playing} speed={speed} onTick={onTick} />
-          <div className="actions">
-            <span className="mono muted">inject at {clock(now)}</span>
-            <button disabled={!target} onClick={() => target && send({ type: "outage", time_s: now, satellites: [target], until_s: Math.min(scenario.horizon_s, now + ORBIT_S) })}>
-              outage, one orbit{target ? `: ${target}` : ""}
-            </button>
-            <button disabled={!target} onClick={() => target && send({ type: "outage", time_s: now, satellites: [target] })}>
-              lose satellite
-            </button>
-            <button disabled={!target} onClick={() => target && send({ type: "degradation", time_s: now, satellite: target, factor: 0.5 })}>
-              derate to 50%
-            </button>
-            <button className="urgent" disabled={!nextUrgent} onClick={() => nextUrgent && send({ type: "urgent", time_s: now, tasks: [nextUrgent] })}>
-              urgent request
-            </button>
-            {notice && <span className="bad">{notice}</span>}
+          <div className="legend glass">
+            <span><i className="sw satellite" />Satellite</span>
+            <span><i className="sw derated" />Derated</span>
+            <span><i className="sw outage" />Out of service</span>
+            <span><i className="sw planned" />Planned target</span>
+            <span><i className="sw urgent" />Urgent</span>
+            <span><i className="sw beam" />Observing now</span>
           </div>
-          <div className="legend">
-            <span><i className="sw nominal" />satellite</span>
-            <span><i className="sw outage" />out of service</span>
-            <span><i className="sw planned" />planned target</span>
-            <span><i className="sw urgent" />urgent</span>
-            <span><i className="sw beam" />observing now</span>
+          <div className="dock">
+            {notice && <div className="notice">{notice}</div>}
+            <div className="actions glass">
+              <div className="field"><span>Inject at</span><b className="mono">{clock(now)}</b></div>
+              <i className="rule" />
+              <div className="field"><span>Satellite</span><b className="mono">{target ?? "none"}</b></div>
+              <div className="buttons">
+                <button className="btn" disabled={!target} onClick={() => target && send({ type: "outage", time_s: now, satellites: [target], until_s: Math.min(scenario.horizon_s, now + ORBIT_S) })}>
+                  Outage, one orbit
+                </button>
+                <button className="btn" disabled={!target} onClick={() => target && send({ type: "outage", time_s: now, satellites: [target] })}>
+                  Lose satellite
+                </button>
+                <button className="btn" disabled={!target} onClick={() => target && send({ type: "degradation", time_s: now, satellite: target, factor: 0.5 })}>
+                  Derate to 50%
+                </button>
+              </div>
+              <i className="rule" />
+              <button className="btn" disabled={!nextUrgent} onClick={() => nextUrgent && send({ type: "urgent", time_s: now, tasks: [nextUrgent] })}>
+                <i className="sw urgent" />Urgent request
+              </button>
+            </div>
           </div>
         </section>
 
         <aside>
-          <div className="panel fleet">
-            <h2>Fleet readiness</h2>
+          <section className="panel">
             <FleetTable fleet={fleet} focus={focus} onFocus={setFocus} />
-          </div>
-          <div className="panel feed">
-            <h2>Disruptions</h2>
+          </section>
+          <section className="panel">
             <Feed changes={changes} selected={selected} onSelect={(c) => { setSelected(c); setTab("diff"); }} />
-          </div>
-          <div className="panel detail">
-            <h2>
-              <button className={tab === "diff" ? "on" : ""} onClick={() => setTab("diff")}>Plan change{selected ? ` v${selected.version}` : ""}</button>
-              <button className={tab === "audit" ? "on" : ""} onClick={() => setTab("audit")}>Audit trail</button>
-              {assistant && <button className={tab === "assistant" ? "on" : ""} onClick={() => setTab("assistant")}>Assistant</button>}
-            </h2>
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <div className="tabs">
+                <button className={tab === "diff" ? "on" : ""} onClick={() => setTab("diff")}>
+                  Plan change{selected && <> <span className="mono">v{selected.version}</span></>}
+                </button>
+                <button className={tab === "audit" ? "on" : ""} onClick={() => setTab("audit")}>Audit trail</button>
+                {assistant && <button className={tab === "assistant" ? "on" : ""} onClick={() => setTab("assistant")}>Assistant</button>}
+              </div>
+            </div>
             {tab === "diff" && <PlanDiff change={selected} />}
             {tab === "audit" && <AuditTrail rows={audit} check={check} />}
             {/* Kept mounted so the conversation survives a look at the other tabs. */}
             {assistant && <div className="tab-body" hidden={tab !== "assistant"}><Assistant scenario={scenario.id} version={plan.version} /></div>}
-          </div>
+          </section>
         </aside>
       </main>
     </div>

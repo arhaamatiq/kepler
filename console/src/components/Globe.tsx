@@ -13,17 +13,21 @@ interface Props {
   onTick: (seconds: number) => void;
 }
 
+// The state colours of styles.css. Satellites and targets stay white and grey
+// so that colour on the globe always means something happened.
+const css = Cesium.Color.fromCssColorString;
+const [GREEN, AMBER, RED, VIOLET] = ["#3dd68c", "#f5b544", "#ff5f57", "#a796ff"].map((c) => css(c));
 const COLOR = {
-  nominal: Cesium.Color.fromCssColorString("#6fd3ff"),
-  derated: Cesium.Color.fromCssColorString("#ffb454"),
-  outage: Cesium.Color.fromCssColorString("#ff5d5d"),
-  planned: Cesium.Color.fromCssColorString("#9fb4c8").withAlpha(0.85),
-  waiting: Cesium.Color.fromCssColorString("#4a5a6b").withAlpha(0.6),
-  urgent: Cesium.Color.fromCssColorString("#ff4fa3"),
-  beam: Cesium.Color.fromCssColorString("#7dffb0"),
-  moved: Cesium.Color.fromCssColorString("#ffb454"),
-  dropped: Cesium.Color.fromCssColorString("#ff5d5d"),
-  scheduled: Cesium.Color.fromCssColorString("#7dffb0"),
+  nominal: css("#f2f2f2"),
+  derated: AMBER,
+  outage: RED,
+  planned: css("#dcdcdc").withAlpha(0.8),
+  waiting: css("#8c8c8c").withAlpha(0.5),
+  urgent: VIOLET,
+  beam: GREEN,
+  moved: AMBER,
+  dropped: RED,
+  scheduled: GREEN,
 };
 
 function epochOf(scenario: Scenario): Cesium.JulianDate {
@@ -69,8 +73,8 @@ export function Globe({ scenario, plan, fleet, selected, focus, playing, speed, 
     viewerRef.current = viewer;
     const scene = viewer.scene;
     scene.globe.enableLighting = true;
-    scene.globe.baseColor = Cesium.Color.fromCssColorString("#0b1622");
-    scene.backgroundColor = Cesium.Color.fromCssColorString("#05080d");
+    scene.globe.baseColor = css("#101010");
+    scene.backgroundColor = Cesium.Color.BLACK;
     if (scene.skyAtmosphere) scene.skyAtmosphere.brightnessShift = -0.3;
     (viewer.cesiumWidget.creditContainer as HTMLElement).style.display = "none";
 
