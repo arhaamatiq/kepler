@@ -44,7 +44,7 @@
     <td align="center" width="33%"><h3>148 ms</h3>p95 at 1,000 satellites,<br>mass failures on a 91%-full plan</td>
   </tr>
   <tr>
-    <td align="center"><h3>0</h3>constraint violations in 11,408<br>independently checked schedules</td>
+    <td align="center"><h3>0</h3>constraint violations in 12,646<br>independently checked schedules</td>
     <td align="center"><h3>0</h3>lost or duplicated commits<br>across 1,000 injected crashes</td>
     <td align="center"><h3>43 ms</h3>p95 from event to committed plan<br>at 10 events a second, solver aside</td>
   </tr>
@@ -119,13 +119,29 @@ given a full second per event (4,548.6 against 4,548.3), at 3.3 ms p95.
 | 20 | contended, as released | 48.7 ms |
 | 100 | lightly loaded | 10.9 ms |
 | 500 / 1,000 | lightly loaded | 1.3 ms / 1.8 ms |
-| 500 / 1,000 | 89% / 91% full, up to half the fleet lost | **33 ms / 148 ms** |
+| 500 / 1,000 | 89% / 91% full, up to half the fleet lost | **33 ms / 148 ms** (142 / 350 ms on a heavily loaded machine) |
 
-The last row started at 2.7 s and 28 s of CPU time. On a full plan nearly every
-candidate move is hopeless, so the search bounds each one and skips those that
-cannot win. All 500 schedules came out identical to the old search's, and a test
-holds the two equal. Over rolling episodes on those full plans the repair
-realises 2% more value than ALNS given a full second per event.
+On a full plan nearly every candidate move is hopeless, so the search bounds
+each one and skips those that cannot win. Timed side by side with the search it
+replaced, in one process on the same 180 held-out disruptions, the p95 CPU time
+fell **57×** at 500 satellites and **139×** at 1,000, with every schedule
+identical. A test holds the two searches equal.
+
+### Full plans, against every baseline
+
+180 mass disruptions (10-50% of the fleet lost, or bursts of up to 50 urgent
+requests) on the 500- and 1,000-satellite full plans, all methods timed in the
+same process:
+
+| | Kepler repair | Tuned ALNS, given 100× the repair's time | MIP, 30 s cap (18 disruptions) | D-NSS style | Greedy |
+| --- | --- | --- | --- | --- | --- |
+| Reached the repair's value | | in 1 of 180 | in 0 of 18 | in 0 of 180 | in 0 of 180 |
+| Value when the repair finished | 100% | 91-93% on average | | | |
+| Value at the end of its own run | 100% | 98.3-98.9% on average | 91-93% | 97.8-98.4% | 90.9-93.0% |
+| Untouched assignments left in place | **88-89%** | 63-67% | 100% (its greedy start) | 75-76% | 100% |
+
+Over rolling episodes on those plans the repair realises 2% more value than ALNS
+given a full second per event.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/pruning_dark.png">
@@ -194,13 +210,19 @@ and a result computed from a plan that has since moved is recomputed.
 - After mass failures on full plans, 88-89% of untouched assignments stay put
   (target 90%) and 39-44% of urgent requests make their first feasible pass
   (target 90%).
-- Given a couple of seconds, tuned ALNS ends slightly higher in value. What the
-  repair buys is time and a stable plan.
+- Given a couple of seconds, tuned ALNS ends slightly higher in value on the
+  20-satellite benchmark, and given up to 30 s it ended above the repair in 37
+  of 90 disruptions on the 500-satellite full plan. What the repair buys is
+  time and a stable plan.
+- On full plans the 30 s MIP never improved on its starting point, so it is a
+  weak reference there, and it ran on 18 disruptions only.
 - Lightly loaded large fleets show latency only: the repair and ALNS reach the
   same value there. The 500- and 1,000-satellite scenarios are generated, one
   per size.
 - The speed-up for full plans was developed on the 1,000-satellite scenario with
   different disruption seeds, as no development scenario exists at that size.
+  The full plans are derived from the generated ones, one per size, and every
+  timing at that scale was taken on a busy laptop.
 - The operator assistant is built and tested without a model in the loop. Its
   244-request evaluation has not been run yet.
 
