@@ -1,8 +1,7 @@
 """Figures from single-shot benchmark rows.
 
 python -m kepler.bench.plots results/heldout/single_shot.jsonl --out docs/img
-python -m kepler.bench.plots results/heldout/single_shot_xls.jsonl \
-    --pruned results/heldout/pruned/single_shot_xls.jsonl --out docs/img
+python -m kepler.bench.plots results/heldout/final/matched_speedup_xls.jsonl --matched --out docs/img
 """
 
 from __future__ import annotations
@@ -186,7 +185,7 @@ THEMES = {
 
 def before_and_after(first: list[dict], pruned: list[dict], path: Path, theme: str) -> None:
     """Median CPU time to replan each kind of disruption, with the unpruned
-    search and the pruned one. CPU time, because the first run shared its cores."""
+    search and the pruned one, timed side by side in one process."""
     c = THEMES[theme]
     first = [r for r in first if r["method"] == "repair"]
     kinds = sorted(
@@ -241,7 +240,8 @@ def before_and_after(first: list[dict], pruned: list[dict], path: Path, theme: s
              f"p95 {text(p95[0])} \u2192 {text(p95[1])}, same schedules",
              color=c["ink"], fontsize=11.5, fontweight="bold")  # fmt: skip
     fig.text(0.015, 0.018, f"Median CPU time per disruption over 10 seeds, log scale; {len(pruned)} held-out "
-             "disruptions. The p95 in the title is over all of them.", color=c["muted"], fontsize=8)  # fmt: skip
+             "disruptions, both searches in one process. The p95 in the title is over all of them.",
+             color=c["muted"], fontsize=8)  # fmt: skip
     fig.subplots_adjust(left=0.27, right=0.82, top=0.83, bottom=0.12)
     fig.savefig(path, facecolor=c["surface"])
     plt.close(fig)
@@ -252,15 +252,24 @@ def main() -> None:
     ap.add_argument("rows", type=Path)
     ap.add_argument("--out", type=Path, default=Path("docs/img"))
     ap.add_argument("--label", default="held-out scenarios")
-    ap.add_argument("--pruned", type=Path, help="rows of the pruned search: draw before and after")
+    ap.add_argument("--matched", action="store_true",
+                    help="rows are the before-and-after timing of the repair: plot that")  # fmt: skip
     args = ap.parse_args()
     rows = load(args.rows)
     args.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams["font.family"] = ["Helvetica Neue", "Arial", "DejaVu Sans"]
-    if args.pruned:
-        pruned = load(args.pruned)
+    if args.matched:
+        keys = ("kind", "size", "permanent")
+        first = [
+            {**{k: r[k] for k in keys}, "method": "repair", "cpu_seconds": r["old_cpu_s"]}
+            for r in rows
+        ]
+        pruned = [
+            {**{k: r[k] for k in keys}, "method": "repair", "cpu_seconds": r["new_cpu_s"]}
+            for r in rows
+        ]
         for theme in THEMES:
-            before_and_after(rows, pruned, args.out / f"pruning_{theme}.png", theme)
+            before_and_after(first, pruned, args.out / f"pruning_{theme}.png", theme)
         return
     for tier in sorted({r["tier"] for r in rows}):
         sub = [r for r in rows if r["tier"] == tier]
